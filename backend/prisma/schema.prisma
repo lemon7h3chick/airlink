@@ -11,3 +11,13 @@ generator client {
 datasource db {
   provider = "postgresql"
 }
+
+model Airport {
+  id       Int    @id @default(autoincrement())
+  code     String @unique @db.VarChar(3)
+  city     String @db.VarChar(100)
+  name     String @db.VarChar(150)
+  timezone String @db.VarChar(50)
+
+  @@map("airports")
+}
