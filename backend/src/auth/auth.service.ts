@@ -8,10 +8,14 @@ import { RegisterDto } from './dto/register.dto';
 import * as bcrypt from 'bcrypt';
 import { Prisma } from '../generated/prisma/client';
 import { LoginDto } from './dto/login.dto';
+import { JwtService } from '@nestjs/jwt';
 
 @Injectable()
 export class AuthService {
-  constructor(private readonly usersService: UsersService) {}
+  constructor(
+    private readonly usersService: UsersService,
+    private readonly jwtService: JwtService,
+  ) {}
 
   async register(registerDto: RegisterDto) {
     const email = registerDto.email.trim().toLowerCase();
@@ -63,12 +67,21 @@ export class AuthService {
       throw new UnauthorizedException('Invalid email or password');
     }
 
+    const accessToken = await this.jwtService.signAsync({
+      sub: user.id,
+      role: user.role,
+    });
+
     return {
-      email: user.email,
-      fullName: user.fullName,
-      phone: user.phone,
-      status: user.status,
-      createdAt: user.createdAt,
+      accessToken,
+      tokenType: 'Bearer',
+      user: {
+        email: user.email,
+        fullName: user.fullName,
+        phone: user.phone,
+        status: user.status,
+        createdAt: user.createdAt,
+      },
     };
   }
 }
