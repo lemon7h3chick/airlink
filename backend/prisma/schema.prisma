@@ -51,5 +51,19 @@ model Airline {
   name    String  @db.VarChar(100)
   logoUrl String? @map("logo_url") @db.VarChar(255)
 
+  aircraft Aircraft[]
+
   @@map("airlines")
+}
+
+model Aircraft {
+  id           Int    @id @default(autoincrement())
+  model        String @db.VarChar(100)
+  seatCapacity Int    @map("seat_capacity")
+  registration String @unique @db.VarChar(20)
+
+  airlineId Int     @map("airline_id")
+  airline   Airline @relation(fields: [airlineId], references: [id])
+
+  @@map("aircrafts")
 }
