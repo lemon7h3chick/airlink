@@ -44,3 +44,12 @@ model Airport {
 
   @@map("airports")
 }
+
+model Airline {
+  id      Int     @id @default(autoincrement())
+  code    String  @unique @db.VarChar(3)
+  name    String  @db.VarChar(100)
+  logoUrl String? @map("logo_url") @db.VarChar(255)
+
+  @@map("airlines")
+}
