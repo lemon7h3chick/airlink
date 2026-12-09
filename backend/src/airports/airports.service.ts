@@ -60,4 +60,21 @@ export class AirportsService {
       throw error;
     }
   }
+
+  async delete(code: string) {
+    try {
+      return await this.prisma.airport.delete({ where: { code } });
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2025'
+      ) {
+        throw new NotFoundException(
+          `Airport with code "${code}" was not found`,
+        );
+      }
+
+      throw error;
+    }
+  }
 }

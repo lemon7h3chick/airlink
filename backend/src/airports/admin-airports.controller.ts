@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Param,
   Patch,
   Post,
@@ -28,5 +29,10 @@ export class AdminAirportsController {
   @Patch(':code')
   update(@Param('code') code: string, @Body() data: UpdateAirportDto) {
     return this.airportsService.update(code, data);
+  }
+
+  @Delete(':code')
+  delete(@Param('code') code: string) {
+    return this.airportsService.delete(code);
   }
 }
