@@ -7,6 +7,7 @@ import { AuthModule } from './auth/auth.module';
 import { UsersModule } from './users/users.module';
 import { AirlinesModule } from './airlines/airlines.module';
 import { AircraftsModule } from './aircrafts/aircrafts.module';
+import { FlightsModule } from './flights/flights.module';
 
 @Module({
   imports: [
@@ -16,6 +17,7 @@ import { AircraftsModule } from './aircrafts/aircrafts.module';
     AuthModule,
     UsersModule,
     AircraftsModule,
+    FlightsModule,
   ],
   controllers: [AppController],
   providers: [AppService],
