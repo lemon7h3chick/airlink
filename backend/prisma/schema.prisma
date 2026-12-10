@@ -22,6 +22,14 @@ enum UserStatus {
   DISABLED @map("disabled")
 }
 
+enum FlightStatus {
+  SCHEDULED @map("scheduled")
+  BOARDING  @map("boarding")
+  DEPARTED  @map("departed")
+  ARRIVED   @map("arrived")
+  CANCELLED @map("cancelled")
+}
+
 model User {
   id           Int        @id @default(autoincrement())
   email        String     @unique @db.VarChar(255)
@@ -42,6 +50,9 @@ model Airport {
   name     String @db.VarChar(150)
   timezone String @default("Asia/Manila") @db.VarChar(50)
 
+  departingFlights Flight[] @relation("FlightOrigin")
+  arrivingFlights  Flight[] @relation("FlightDestination")
+
   @@map("airports")
 }
 
@@ -52,6 +63,7 @@ model Airline {
   logoUrl String? @map("logo_url") @db.VarChar(255)
 
   aircraft Aircraft[]
+  flights  Flight[]
 
   @@map("airlines")
 }
@@ -65,5 +77,30 @@ model Aircraft {
   airlineId Int     @map("airline_id")
   airline   Airline @relation(fields: [airlineId], references: [id])
 
+  flights Flight[]
+
   @@map("aircrafts")
+}
+
+model Flight {
+  id           Int          @id @default(autoincrement())
+  flightNumber String       @map("flight_number") @db.VarChar(10)
+  departureAt  DateTime     @map("departure_at")
+  arrivalAt    DateTime     @map("arrival_at")
+  basePrice    Decimal      @map("base_price") @db.Decimal(10, 2)
+  status       FlightStatus @default(SCHEDULED)
+
+  airlineId Int     @map("airline_id")
+  airline   Airline @relation(fields: [airlineId], references: [id])
+
+  aircraftId Int      @map("aircraft_id")
+  aircraft   Aircraft @relation(fields: [aircraftId], references: [id])
+
+  originId Int @map("origin_id")
+  destId   Int @map("dest_id")
+
+  origin      Airport @relation("FlightOrigin", fields: [originId], references: [id])
+  destination Airport @relation("FlightDestination", fields: [destId], references: [id])
+
+  @@map("flights")
 }
