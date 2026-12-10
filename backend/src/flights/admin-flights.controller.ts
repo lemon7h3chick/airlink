@@ -1,0 +1,39 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  Param,
+  ParseIntPipe,
+  Patch,
+  Post,
+  UseGuards,
+} from '@nestjs/common';
+import { FlightsService } from './flights.service';
+import { UserRole } from '../generated/prisma/enums';
+import { Roles } from '../auth/decorators/roles.decorator';
+import { RolesGuard } from '../auth/guards/roles.guard';
+import { AuthGuard } from '../auth/guards/auth.guard';
+import { CreateFlightDto } from './dto/create-flight.dto';
+import { UpdateFlightDto } from './dto/update-flight.dto';
+
+@Controller('admin/flights')
+@Roles([UserRole.ADMIN])
+@UseGuards(AuthGuard, RolesGuard)
+export class AdminFlightsController {
+  constructor(private readonly flightsService: FlightsService) {}
+
+  @Post()
+  create(@Body() data: CreateFlightDto) {
+    return this.flightsService.create(data);
+  }
+
+  @Patch(':id')
+  update(@Param('id', ParseIntPipe) id: number, @Body() data: UpdateFlightDto) {
+    return this.flightsService.update(id, data);
+  }
+
+  @Delete(':id')
+  delete(@Param('id', ParseIntPipe) id: number) {
+    return this.flightsService.delete(id);
+  }
+}
