@@ -62,13 +62,15 @@ export class AirlinesService {
     try {
       return await this.prisma.airline.delete({ where: { code } });
     } catch (error) {
-      if (
-        error instanceof Prisma.PrismaClientKnownRequestError &&
-        error.code === 'P2025'
-      ) {
-        throw new NotFoundException(
-          `Airline with code "${code}" was not found`,
-        );
+      if (error instanceof Prisma.PrismaClientKnownRequestError) {
+        if (error.code === 'P2025')
+          throw new NotFoundException(
+            `Airline with code "${code}" was not found`,
+          );
+        if (error.code === 'P2003')
+          throw new ConflictException(
+            'Cannot delete airline while aircraft are assigned to it',
+          );
       }
 
       throw error;
