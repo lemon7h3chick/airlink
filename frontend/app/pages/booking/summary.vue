@@ -1,3 +1,52 @@
 <script setup lang="ts">
 import { useAirlinkStore } from '~/stores/airlink'
-const store=useAirlinkStore();const busy=ref(false),done=ref(false);const total=computed(()=>Number(store.selectedFlight?.basePrice||0)*store.search.passengers);function pay(){busy.value=true;setTimeout(()=>{const ref='AL'+Math.random().toString(36).slice(2,8).toUpperCase();store.addBooking({reference:ref,flight:store.selectedFlight,passengers:store.passengers,seats:store.selectedSeats,total,status:'confirmed',createdAt:new Date().toISOString()});done.value=true;busy.value=false;navigateTo('/booking/confirmation?ref='+ref)},650)}onMounted(()=>{store.hydrate();if(!store.user)navigateTo('/login');if(!store.selectedFlight)navigateTo('/')})</script><template><div class="container page-wrap"><div class="eyebrow">FINAL STEP</div><h1 class="page-title">Review and payment</h1><div class="steps"><div class="step">1 · Passengers</div><div class="step">2 · Seats</div><div class="step active">3 · Review & pay</div></div><div class="two-col"><section class="panel"><h2>Trip details</h2><h3>{{store.selectedFlight?.origin?.city||'Manila'}} → {{store.selectedFlight?.destination?.city||'Cebu'}}</h3><p class="muted">{{store.selectedFlight?.flightNumber}} · {{store.search.date}}</p><h3>Passengers</h3><p v-for="p in store.passengers">{{p.firstName}} {{p.lastName}}</p><h3>Seats</h3><p>{{store.selectedSeats.join(', ')}}</p><div class="notice">Demo payment only. No card details are collected and no money will move.</div></section><aside class="panel"><h2>Price summary</h2><p class="muted">{{store.search.passengers}} passenger(s) × ₱{{Number(store.selectedFlight?.basePrice||0).toLocaleString()}}</p><hr style="border:0;border-top:1px solid var(--line)"><div style="display:flex;justify-content:space-between"><b>Total</b><strong style="font-size:25px">₱{{total.toLocaleString()}}</strong></div><button class="btn btn-primary" style="width:100%;margin-top:20px" :disabled="busy" :aria-busy="busy" @click="pay"><AirplaneLoader v-if="busy" /> {{ busy ? 'Processing demo payment…' : 'Confirm demo payment' }}</button></aside></div></div></template>
+
+const store = useAirlinkStore()
+const inventory = useFlightSeats()
+const busy = ref(false)
+const error = ref('')
+const total = computed(() => Number(store.selectedFlight?.basePrice ?? 0) * store.search.passengers)
+
+onMounted(() => {
+  store.hydrate()
+  if (!store.user) return navigateTo('/login?next=/booking/passengers')
+  if (!store.selectedFlight) return navigateTo('/')
+  if (store.selectedSeats.length !== store.search.passengers) return navigateTo('/booking/seats')
+})
+
+async function pay() {
+  if (busy.value || !store.user || !store.selectedFlight || store.selectedSeats.length !== store.search.passengers) return
+
+  busy.value = true
+  error.value = ''
+  const flight = store.selectedFlight
+  const selected = [...store.selectedSeats]
+
+  try {
+    const seats = await inventory.list(flight.id)
+    const available = new Set(seats.filter(seat => seat.isAvailable).map(seat => seat.seatNumber))
+
+    if (selected.some(number => !available.has(number))) {
+      error.value = 'A selected seat is no longer available. Choose your seats again.'
+      return
+    }
+
+    const reference = 'AL' + Math.random().toString(36).slice(2, 8).toUpperCase()
+    store.addBooking({
+      reference,
+      flight,
+      passengers: store.passengers,
+      seats: selected,
+      total: total.value,
+      status: 'confirmed',
+      createdAt: new Date().toISOString(),
+    })
+
+    await navigateTo({ path: '/booking/confirmation', query: { ref: reference } })
+  } catch {
+    error.value = 'Could not verify your seats. Try again.'
+  } finally {
+    busy.value = false
+  }
+}
+</script>
