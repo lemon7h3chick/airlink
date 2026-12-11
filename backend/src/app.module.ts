@@ -8,6 +8,7 @@ import { UsersModule } from './users/users.module';
 import { AirlinesModule } from './airlines/airlines.module';
 import { AircraftsModule } from './aircrafts/aircrafts.module';
 import { FlightsModule } from './flights/flights.module';
+import { FlightSeatsModule } from './flight-seats/flight-seats.module';
 
 @Module({
   imports: [
@@ -18,6 +19,7 @@ import { FlightsModule } from './flights/flights.module';
     UsersModule,
     AircraftsModule,
     FlightsModule,
+    FlightSeatsModule,
   ],
   controllers: [AppController],
   providers: [AppService],
