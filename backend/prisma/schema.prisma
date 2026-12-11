@@ -102,5 +102,20 @@ model Flight {
   origin      Airport @relation("FlightOrigin", fields: [originId], references: [id])
   destination Airport @relation("FlightDestination", fields: [destId], references: [id])
 
+  flightSeats FlightSeat[]
+
   @@map("flights")
+}
+
+model FlightSeat {
+  id          Int     @id @default(autoincrement())
+  seatNumber  String  @map("seat_number") @db.VarChar(4)
+  isPromo     Boolean @default(false) @map("is_promo")
+  isAvailable Boolean @default(true) @map("is_available")
+
+  flightId Int    @map("flight_id")
+  flight   Flight @relation(fields: [flightId], references: [id])
+
+  @@unique([flightId, seatNumber])
+  @@map("flight_seats")
 }
