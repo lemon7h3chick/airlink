@@ -11,10 +11,11 @@ type ApiFlight = {
 type Flight = Omit<ApiFlight, 'originId' | 'destId' | 'airlineId'> & {
   origin: Airport; destination: Airport; airline: { name: string }
 }
-type Leg = { origin: string; destination: string; date: string; earliestTime: string }
+type Leg = { origin: string; destination: string; date: string; earliestTime: string; passengers: number }
 type Search = Leg & { tripType: 'one-way' | 'round-trip'; returnDate: string; returnTime: string }
 
 const store = useAirlinkStore()
+const route = useRoute()
 const api = useAirlinkApi()
 const demoAirports: Airport[] = [
   { id: 1, code: 'MNL', city: 'Manila', timezone: 'Asia/Manila' },
@@ -25,7 +26,13 @@ const demoAirports: Airport[] = [
 ]
 const today = dateAt(new Date(), 'Asia/Manila')
 const tomorrow = dateAt(new Date(Date.now() + 86_400_000), 'Asia/Manila')
-const form = reactive<Search>({ origin: 'MNL', destination: 'CEB', date: tomorrow, earliestTime: '', tripType: 'one-way', returnDate: '', returnTime: '' })
+const queryDate = typeof route.query.date === 'string' ? route.query.date : ''
+const initialDate = /^\d{4}-\d{2}-\d{2}$/.test(queryDate) && queryDate >= today &&
+  Number.isFinite(Date.parse(queryDate)) ? queryDate : tomorrow
+const form = reactive<Search>({
+  origin: 'MNL', destination: 'CEB', date: initialDate, earliestTime: '',
+  tripType: 'one-way', returnDate: '', returnTime: '', passengers: 1,
+})
 const committed = ref<Search>({ ...form })
 const airports = ref<Airport[]>(demoAirports)
 const flights = ref<Flight[]>([])
@@ -66,26 +73,55 @@ function sampleFlights(search: Leg): Flight[] {
   })
 }
 
-onMounted(() => loadFlights(true))
+let airlineById = new Map<number, Airline>()
+let airportById = new Map<number, Airport>()
 
-async function loadFlights(initial = false) {
+onMounted(async () => {
   try {
-    const [airportRows, airlineRows, rawFlights] = await Promise.all([
+    const [airportRows, airlineRows] = await Promise.all([
       api.request<Airport[]>('/airports', { timeout: 4500 }),
       api.request<Airline[]>('/airlines', { timeout: 4500 }),
-      api.request<ApiFlight[]>('/flights', { timeout: 4500 }),
     ])
-    if (![airportRows, airlineRows, rawFlights].every(Array.isArray)) throw new Error('Invalid flight data')
-    const airportById = new Map(airportRows.map(airport => [airport.id, airport]))
-    const airlineById = new Map(airlineRows.map(airline => [airline.id, airline]))
+    if (![airportRows, airlineRows].every(Array.isArray)) throw new Error('Invalid search data')
+    airportById = new Map(airportRows.map(airport => [airport.id, airport]))
+    airlineById = new Map(airlineRows.map(airline => [airline.id, airline]))
     airports.value = airportRows
-    if (initial) {
-      form.origin = airportRows.find(airport => airport.code === form.origin)?.code ?? airportRows[0]?.code ?? ''
-      form.destination = airportRows.find(airport => airport.code === form.destination && airport.code !== form.origin)?.code
-        ?? airportRows.find(airport => airport.code !== form.origin)?.code ?? ''
-      committed.value = { ...form }
-    }
-    flights.value = rawFlights.flatMap(row => {
+    form.origin = airportRows.find(airport => airport.code === form.origin)?.code ?? airportRows[0]?.code ?? ''
+    form.destination = airportRows.find(airport => airport.code === form.destination && airport.code !== form.origin)?.code
+      ?? airportRows.find(airport => airport.code !== form.origin)?.code ?? ''
+    committed.value = { ...form }
+    await loadFlights(committed.value)
+  } catch {
+    state.value = 'sample'
+  }
+})
+
+function returnLeg(search: Search): Leg {
+  return {
+    ...search, origin: search.destination, destination: search.origin,
+    date: search.returnDate, earliestTime: search.returnTime,
+  }
+}
+
+async function loadFlights(search: Search) {
+  try {
+    const legs = search.tripType === 'round-trip' ? [search, returnLeg(search)] : [search]
+    const rows = await Promise.all(legs.filter(leg => leg.origin && leg.destination).map(leg => {
+      const origin = airports.value.find(airport => airport.code === leg.origin)
+      return api.request<ApiFlight[]>('/flights', {
+        timeout: 4500,
+        query: {
+          origin: leg.origin,
+          destination: leg.destination,
+          passengers: leg.passengers,
+          // The current server treats date as an Asia/Manila calendar date.
+          date: origin?.timezone === 'Asia/Manila' ? leg.date : undefined,
+        },
+      })
+    }))
+    if (!rows.every(Array.isArray)) throw new Error('Invalid flight data')
+    const unique = new Map(rows.flat().map(row => [row.id, row]))
+    flights.value = [...unique.values()].flatMap(row => {
       const origin = airportById.get(row.originId)
       const destination = airportById.get(row.destId)
       const airline = airlineById.get(row.airlineId)
@@ -93,8 +129,9 @@ async function loadFlights(initial = false) {
     })
     state.value = 'live'
   } catch {
+    flights.value = []
     if (state.value === 'live') {
-      refreshError.value = 'Could not refresh schedules. Showing the last available results.'
+      refreshError.value = 'Could not refresh schedules. Search again to retry.'
     } else {
       state.value = 'sample'
     }
@@ -123,10 +160,7 @@ const resultLegs = computed(() => {
   const legs = [{ key: 'outbound', title: 'Outbound flights', search }]
     .map(leg => ({ ...leg, flights: findFlights(leg.search) }))
   if (search.tripType === 'round-trip') {
-    const returnSearch = {
-      ...search, origin: search.destination, destination: search.origin,
-      date: search.returnDate, earliestTime: search.returnTime,
-    }
+    const returnSearch = returnLeg(search)
     legs.push({ key: 'return', title: 'Return flights', search: returnSearch, flights: findFlights(returnSearch) })
   }
   return legs
@@ -154,7 +188,7 @@ async function search() {
   searching.value = true
   document.getElementById('flight-results')?.scrollIntoView({ block: 'start' })
   try {
-    await loadFlights()
+    await loadFlights(query)
     committed.value = query
   } finally {
     searching.value = false
@@ -178,7 +212,7 @@ function saveSelection() {
   if (!flight) return
   store.search = {
     origin: flight.origin.code, destination: flight.destination.code,
-    date: dateAt(new Date(flight.departureAt), flight.origin.timezone), passengers: 1,
+    date: dateAt(new Date(flight.departureAt), flight.origin.timezone), passengers: committed.value.passengers,
   }
   store.selectedFlight = flight
   store.passengers = []
@@ -235,6 +269,11 @@ function signUp() {
               :label="form.tripType === 'round-trip' ? 'Outbound at or after' : 'Depart at or after'" />
             <FlightTimeSelect v-if="form.tripType === 'round-trip'" v-model="form.returnTime"
               class="return-time" label="Return at or after" />
+            <label class="passenger-count">Passengers
+              <select v-model.number="form.passengers">
+                <option v-for="count in 9" :key="count" :value="count">{{ count }}</option>
+              </select>
+            </label>
             <button type="submit" class="btn search-button" :aria-busy="searching">
               <AirplaneLoader v-if="searching" /> {{ searching ? 'Searching…' : 'Search flights' }}
             </button>
@@ -331,7 +370,7 @@ function signUp() {
 .flight-leg h4 { margin: 0; }
 .search-fields {
   display: grid;
-  grid-template-columns: 1.12fr 44px 1.12fr 1fr minmax(176px, 1fr) auto;
+  grid-template-columns: 1fr 44px 1fr 1fr minmax(176px, 1fr) auto auto;
   align-items: end;
   gap: 10px;
   padding: 0;
@@ -341,6 +380,7 @@ function signUp() {
 }
 .search-fields.round-trip { grid-template-columns: 1fr 44px 1fr 1fr 1fr; }
 .round-trip .outbound-time { grid-column: 1 / 3; }
+.passenger-count { min-width: 92px; }
 :deep(.time-parts select) {
   width: 100%; min-width: 0; min-height: 46px; padding: 5px 2px;
   border: 1px solid var(--blue); border-radius: 8px;
@@ -373,6 +413,7 @@ select { appearance: none; padding-right: 24px; background-image: linear-gradien
   .round-trip .return-time { grid-column: 3; }
   .round-trip label:nth-of-type(4) { grid-column: 3; }
   .round-trip .search-button { grid-column: 3; }
+  .passenger-count { grid-column: 1; }
 }
 @media (max-width: 640px) {
   .masthead { padding-top: 16px; }

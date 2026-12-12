@@ -1,3 +1,62 @@
 <script setup lang="ts">
 import { useAirlinkStore } from '~/stores/airlink'
-const store=useAirlinkStore();onMounted(()=>store.hydrate())</script><template><div class="container page-wrap"><div class="eyebrow">YOUR TRAVEL</div><h1 class="page-title">My trips</h1><p class="muted">Your bookings saved in this browser.</p><div v-if="!store.user" class="panel empty"><p>Log in to access your trips.</p><NuxtLink to="/login" class="btn btn-primary">Log in</NuxtLink></div><div v-else-if="!store.bookings.length" class="panel empty"><h3>No trips yet</h3><p>Your next adventure is waiting.</p><NuxtLink to="/" class="btn btn-primary">Find a flight</NuxtLink></div><div v-else class="panel" v-for="b in store.bookings" :key="b.reference" style="margin-bottom:14px"><div style="display:flex;justify-content:space-between;gap:15px;flex-wrap:wrap"><div><small class="muted">BOOKING {{b.reference}}</small><h2>{{b.flight?.origin?.city||'Manila'}} → {{b.flight?.destination?.city||'Cebu'}}</h2><p class="muted">{{b.flight?.flightNumber}} · {{new Date(b.createdAt).toLocaleDateString()}}</p></div><div><span class="notice">{{b.status}}</span><h2>₱{{Number(b.total).toLocaleString()}}</h2></div></div></div></div></template>
+import { apiError, fareLabel, type Booking } from '~/utils/airlinkBookings'
+
+const store = useAirlinkStore()
+const api = useAirlinkApi()
+const bookings = ref<Booking[]>([])
+const loading = ref(true)
+const cancelling = ref<number>()
+const error = ref('')
+
+onMounted(async () => {
+  store.hydrate()
+  if (!store.user) return navigateTo('/login')
+  await load()
+})
+
+async function load() {
+  try {
+    bookings.value = await api.request<Booking[]>('/bookings/me')
+  } catch (cause) {
+    error.value = apiError(cause, 'Could not load your trips.')
+  } finally {
+    loading.value = false
+  }
+}
+
+async function cancel(id: number) {
+  if (cancelling.value || !window.confirm('Cancel this booking?')) return
+  error.value = ''
+  cancelling.value = id
+  try {
+    await api.request(`/bookings/${id}/cancel`, { method: 'PATCH' })
+    await load()
+  } catch (cause) {
+    error.value = apiError(cause, 'Could not cancel this booking.')
+  } finally {
+    cancelling.value = undefined
+  }
+}
+</script>
+
+<template>
+  <div class="container page-wrap">
+    <h1 class="page-title">My trips</h1>
+    <AirplaneLoader v-if="loading" label="Loading your trips…" />
+    <p v-if="error" class="error" role="alert">{{ error }}</p>
+    <p v-if="!loading && !error && !bookings.length">You have no bookings yet.</p>
+    <article v-for="booking in bookings" :key="booking.id" class="panel trip">
+      <h2>{{ booking.bookingRef }}</h2>
+      <p>{{ booking.tickets[0]?.flight.flightNumber }} · {{ booking.status }} · {{ fareLabel(booking.totalAmount) }}</p>
+      <NuxtLink class="btn btn-light" :to="{ path: '/booking/confirmation', query: { id: booking.id } }">Details</NuxtLink>
+      <NuxtLink v-if="booking.status === 'PENDING'" class="btn btn-primary" :to="{ path: '/booking/summary', query: { id: booking.id } }">Continue payment</NuxtLink>
+      <button v-if="booking.status !== 'CANCELLED'" type="button" class="btn btn-light" :disabled="!!cancelling" @click="cancel(booking.id)">Cancel booking</button>
+    </article>
+  </div>
+</template>
+
+<style scoped>
+.trip { margin-block: 12px; }
+.trip .btn { display: inline-block; margin-inline-end: 6px; }
+</style>

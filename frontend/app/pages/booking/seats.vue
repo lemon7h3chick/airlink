@@ -28,9 +28,9 @@ async function loadSeats() {
   try {
     seats.value = await inventory.list(store.selectedFlight.id)
     const available = new Set(
-      seats.value.filter(seat => seat.isAvailable).map(seat => seat.seatNumber),
+      seats.value.filter(seat => seat.isAvailable).map(seat => seat.id),
     )
-    store.selectedSeats = store.selectedSeats.filter(number => available.has(number))
+    store.selectedSeats = store.selectedSeats.filter(seat => available.has(seat.id))
   } catch {
     error.value = 'Could not load seats for this flight. Try again.'
   } finally {
@@ -38,13 +38,17 @@ async function loadSeats() {
   }
 }
 
+function isSelected(seat: FlightSeat) {
+  return store.selectedSeats.some(selected => selected.id === seat.id)
+}
+
 function toggle(seat: FlightSeat) {
   if (!seat.isAvailable) return
 
-  if (store.selectedSeats.includes(seat.seatNumber)) {
-    store.selectedSeats = store.selectedSeats.filter(number => number !== seat.seatNumber)
+  if (isSelected(seat)) {
+    store.selectedSeats = store.selectedSeats.filter(selected => selected.id !== seat.id)
   } else if (store.selectedSeats.length < partySize.value) {
-    store.selectedSeats = [...store.selectedSeats, seat.seatNumber]
+    store.selectedSeats = [...store.selectedSeats, seat]
   }
 }
 </script>
@@ -76,7 +80,7 @@ function toggle(seat: FlightSeat) {
           <p v-if="availableCount < partySize" class="notice">
             There are too few available seats for your group.
           </p>
-          <p v-else>Choose one seat per passenger. Seat selections are for the demo booking.</p>
+          <p v-else>Choose one seat per passenger. Seats are held when you create the booking.</p>
 
           <div class="seat-grid">
             <button
@@ -84,10 +88,10 @@ function toggle(seat: FlightSeat) {
               :key="seat.id"
               type="button"
               class="seat"
-              :class="{ selected: store.selectedSeats.includes(seat.seatNumber), taken: !seat.isAvailable }"
-              :aria-pressed="store.selectedSeats.includes(seat.seatNumber)"
+              :class="{ selected: isSelected(seat), taken: !seat.isAvailable }"
+              :aria-pressed="isSelected(seat)"
               :aria-label="'Seat ' + seat.seatNumber + (seat.isPromo ? ', promo' : '') + (seat.isAvailable ? '' : ', unavailable')"
-              :disabled="!seat.isAvailable || (store.selectedSeats.length >= partySize && !store.selectedSeats.includes(seat.seatNumber))"
+              :disabled="!seat.isAvailable || (store.selectedSeats.length >= partySize && !isSelected(seat))"
               @click="toggle(seat)"
             >
               {{ seat.seatNumber }}
@@ -104,7 +108,7 @@ function toggle(seat: FlightSeat) {
 
       <aside class="panel">
         <h3>Selected seats</h3>
-        <p aria-live="polite">{{ store.selectedSeats.join(', ') || 'No seats selected yet' }}</p>
+        <p aria-live="polite">{{ store.selectedSeats.map(seat => seat.seatNumber).join(', ') || 'No seats selected yet' }}</p>
         <p class="muted">{{ store.selectedSeats.length }} of {{ partySize }} selected</p>
         <NuxtLink to="/booking/passengers" class="btn btn-light">Passenger details</NuxtLink>
       </aside>

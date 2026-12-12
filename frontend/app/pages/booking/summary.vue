@@ -1,57 +1,84 @@
 <script setup lang="ts">
 import { useAirlinkStore } from '~/stores/airlink'
+import { apiError, fareLabel, type Booking, type PaymentMethod } from '~/utils/airlinkBookings'
 
+definePageMeta({ key: route => route.fullPath })
 const store = useAirlinkStore()
-const inventory = useFlightSeats()
+const api = useAirlinkApi()
+const route = useRoute()
+const bookingId = typeof route.query.id === 'string' ? Number(route.query.id) : 0
+const booking = ref<Booking>()
+const loading = ref(true)
 const busy = ref(false)
 const error = ref('')
-const fare = computed(() => Number(store.selectedFlight?.basePrice ?? 0))
-const total = computed(() => fare.value * store.search.passengers)
+const uncertain = ref(false)
+const method = ref<PaymentMethod>('CARD')
+const total = computed(() => booking.value?.totalAmount
+  ?? Number(store.selectedFlight?.basePrice ?? 0) * store.search.passengers)
+const hasDraft = computed(() => store.selectedFlight
+  && store.passengers.length === store.search.passengers
+  && store.selectedSeats.length === store.search.passengers)
 
-onMounted(() => {
+onMounted(async () => {
   store.hydrate()
   if (!store.user) return navigateTo('/login?next=/booking/passengers')
-  if (!store.selectedFlight) return navigateTo('/')
-  if (store.selectedSeats.length !== store.search.passengers) {
-    return navigateTo('/booking/seats')
+  if (bookingId) {
+    await loadBooking()
+  } else if (!hasDraft.value) {
+    return navigateTo(store.selectedFlight ? '/booking/seats' : '/')
   }
+  loading.value = false
 })
 
-async function pay() {
-  if (busy.value || !store.user || !store.selectedFlight) return
-  if (store.selectedSeats.length !== store.search.passengers) return
+async function loadBooking() {
+  try {
+    booking.value = await api.request<Booking>(`/bookings/${bookingId}`)
+    if (booking.value.status === 'CONFIRMED') {
+      await navigateTo({ path: '/booking/confirmation', query: { id: bookingId } }, { replace: true })
+    }
+  } catch (cause) {
+    error.value = apiError(cause, 'Could not load this booking. Open My trips to try again.')
+  }
+}
 
+async function reserve() {
+  if (!hasDraft.value || busy.value || uncertain.value) return
   busy.value = true
   error.value = ''
-
-  const flight = store.selectedFlight
-  const selected = [...store.selectedSeats]
-
   try {
-    const seats = await inventory.list(flight.id)
-    const available = new Set(
-      seats.filter(seat => seat.isAvailable).map(seat => seat.seatNumber),
-    )
-
-    if (selected.some(number => !available.has(number))) {
-      error.value = 'A selected seat is no longer available. Choose your seats again.'
-      return
-    }
-
-    const reference = 'AL' + Math.random().toString(36).slice(2, 8).toUpperCase()
-    store.addBooking({
-      reference,
-      flight,
-      passengers: store.passengers,
-      seats: selected,
-      total: total.value,
-      status: 'confirmed',
-      createdAt: new Date().toISOString(),
+    const passengers = store.passengers.map((passenger, index) => ({
+      firstName: passenger.firstName.trim(),
+      lastName: passenger.lastName.trim(),
+      dateOfBirth: passenger.dateOfBirth,
+      ...(passenger.idType ? { idType: passenger.idType, idNumber: passenger.idNumber.trim() } : {}),
+      seatId: store.selectedSeats[index]!.id,
+    }))
+    const created = await api.request<Booking>('/bookings', {
+      method: 'POST',
+      body: { flightId: store.selectedFlight.id, passengers },
     })
+    await navigateTo({ path: '/booking/summary', query: { id: created.id } }, { replace: true })
+  } catch (cause) {
+    const status = (cause as { status?: number } | null)?.status
+    uncertain.value = !status || status >= 500
+    error.value = apiError(cause, uncertain.value
+      ? 'Could not confirm whether the booking was created. Check My trips before trying again.'
+      : 'Could not hold these seats. Go back to seat selection and try again.')
+  } finally {
+    busy.value = false
+  }
+}
 
-    await navigateTo({ path: '/booking/confirmation', query: { ref: reference } })
-  } catch {
-    error.value = 'Could not verify your seats. Try again.'
+async function pay() {
+  if (busy.value || booking.value?.status !== 'PENDING') return
+  busy.value = true
+  error.value = ''
+  try {
+    await api.request('/payments', { method: 'POST', body: { bookingId, method: method.value } })
+    await navigateTo({ path: '/booking/confirmation', query: { id: bookingId } })
+  } catch (cause) {
+    error.value = apiError(cause, 'Could not complete the payment. Check the booking status and try again.')
+    await loadBooking()
   } finally {
     busy.value = false
   }
@@ -60,57 +87,55 @@ async function pay() {
 
 <template>
   <div class="container page-wrap">
-    <div class="eyebrow">FINAL STEP</div>
+    <div class="eyebrow">Your booking</div>
     <h1 class="page-title">Review and payment</h1>
-
-    <div class="steps">
-      <div class="step">1 · Passengers</div>
-      <div class="step">2 · Seats</div>
-      <div class="step active" aria-current="step">3 · Review &amp; pay</div>
-    </div>
-
-    <div class="two-col">
-      <section class="panel">
-        <h2>Trip details</h2>
-        <h3>
-          {{ store.selectedFlight?.origin?.city || 'Manila' }}
-          →
-          {{ store.selectedFlight?.destination?.city || 'Cebu' }}
-        </h3>
-        <p class="muted">{{ store.selectedFlight?.flightNumber }} · {{ store.search.date }}</p>
-
-        <h3>Passengers</h3>
-        <p v-for="(passenger, index) in store.passengers" :key="index">
-          {{ passenger.firstName }} {{ passenger.lastName }}
-        </p>
-
-        <h3>Seats</h3>
-        <p>{{ store.selectedSeats.join(', ') }}</p>
-        <NuxtLink to="/booking/seats" class="btn btn-light">Change seats</NuxtLink>
-        <div class="notice">Demo booking only. Seats are not reserved and no payment is collected.</div>
-      </section>
-
-      <aside class="panel">
-        <h2>Price summary</h2>
-        <p class="muted">{{ store.search.passengers }} passenger(s) × ₱{{ fare.toLocaleString() }}</p>
-        <hr style="border: 0; border-top: 1px solid var(--line)">
-        <div style="display: flex; justify-content: space-between">
-          <b>Total</b>
-          <strong style="font-size: 25px">₱{{ total.toLocaleString() }}</strong>
-        </div>
-        <p v-if="error" class="error" role="alert">{{ error }}</p>
-        <button
-          type="button"
-          class="btn btn-primary"
-          style="width: 100%; margin-top: 20px"
-          :disabled="busy"
-          :aria-busy="busy"
-          @click="pay"
-        >
-          <AirplaneLoader v-if="busy" />
-          {{ busy ? 'Checking seat availability…' : 'Confirm demo payment' }}
-        </button>
-      </aside>
-    </div>
+    <div v-if="loading" class="panel"><AirplaneLoader label="Loading booking…" /></div>
+    <template v-else>
+      <p v-if="error" class="error" role="alert">{{ error }}</p>
+      <div v-if="booking || hasDraft && !bookingId" class="two-col">
+        <section class="panel">
+          <h2>{{ booking ? 'Booking ' + booking.bookingRef : 'Trip details' }}</h2>
+          <template v-if="booking">
+            <p>{{ booking.status }} · {{ booking.tickets[0]?.flight.flightNumber }}</p>
+            <p v-for="ticket in booking.tickets" :key="ticket.id">
+              {{ ticket.passenger.firstName }} {{ ticket.passenger.lastName }} · Seat {{ ticket.seatNumber || '—' }}
+            </p>
+          </template>
+          <template v-else>
+            <p>{{ store.selectedFlight?.flightNumber }} · {{ store.search.date }}</p>
+            <p v-for="(passenger, index) in store.passengers" :key="index">
+              {{ passenger.firstName }} {{ passenger.lastName }} · Seat {{ store.selectedSeats[index]?.seatNumber }}
+            </p>
+            <NuxtLink v-if="!busy" to="/booking/seats" class="btn btn-light">Change seats</NuxtLink>
+          </template>
+        </section>
+        <aside class="panel">
+          <h2>Total</h2>
+          <p>{{ fareLabel(total) }}</p>
+          <template v-if="booking?.status === 'PENDING'">
+            <p v-if="booking.expiresAt">Seat hold expires {{ new Date(booking.expiresAt).toLocaleString() }}.</p>
+            <p class="muted">The app records the payment. No card or bank details are collected.</p>
+            <label class="field">
+              Payment method
+              <select v-model="method" :disabled="busy">
+                <option value="CARD">Card</option>
+                <option value="EWALLET">E-wallet</option>
+                <option value="BANK">Bank transfer</option>
+              </select>
+            </label>
+            <button type="button" class="btn btn-primary checkout-action" :disabled="busy" @click="pay">Record payment</button>
+          </template>
+          <button v-else-if="!booking" type="button" class="btn btn-primary checkout-action" :disabled="busy || uncertain" @click="reserve">
+            Hold seats and continue
+          </button>
+          <AirplaneLoader v-if="busy" label="Updating booking…" />
+        </aside>
+      </div>
+      <p><NuxtLink to="/my-bookings">My trips</NuxtLink></p>
+    </template>
   </div>
 </template>
+
+<style scoped>
+.checkout-action { margin-block: 16px; }
+</style>

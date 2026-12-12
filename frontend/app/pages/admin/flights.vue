@@ -68,6 +68,19 @@ async function create() {
   }
 }
 
+async function cancelFlight(id: number) {
+  if (!window.confirm('Cancel this flight and its active bookings?')) return
+  error.value = ''
+  notice.value = ''
+  try {
+    await api.request(`/admin/flights/${id}`, { method: 'PATCH', body: { status: 'CANCELLED' } })
+    notice.value = 'Flight cancelled.'
+    await load()
+  } catch {
+    error.value = 'Could not cancel this flight.'
+  }
+}
+
 async function remove(id: number) {
   if (!confirm('Delete this flight?')) return
 
@@ -183,6 +196,9 @@ async function remove(id: number) {
                   <NuxtLink :to="`/admin/flight-seats/${f.id}`" class="btn btn-light">
                     Manage seats
                   </NuxtLink>
+                  <button v-if="String(f.status).toUpperCase() !== 'CANCELLED'" type="button" class="btn btn-light" @click="cancelFlight(f.id)">
+                    Cancel flight
+                  </button>
                   <button type="button" class="btn btn-light" @click="remove(f.id)">
                     Delete
                   </button>

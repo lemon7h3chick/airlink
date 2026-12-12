@@ -1,3 +1,43 @@
 <script setup lang="ts">
 import { useAirlinkStore } from '~/stores/airlink'
-const store=useAirlinkStore();onMounted(()=>{store.hydrate();if(!store.user)navigateTo('/login');else if(!String(store.user.role||'').toLowerCase().includes('admin'))navigateTo('/')})</script><template><div class="container page-wrap"><div class="eyebrow">AIRLINK CONTROL CENTER</div><h1 class="page-title">Admin dashboard</h1><p class="muted">Manage the airline data currently supported by the API.</p><div class="admin-layout"><aside class="panel admin-nav"><NuxtLink to="/admin">Overview</NuxtLink><NuxtLink to="/admin/flights">Flights</NuxtLink><NuxtLink to="/admin/airports">Airports</NuxtLink><NuxtLink to="/admin/airlines">Airlines</NuxtLink><NuxtLink to="/admin/aircraft">Aircraft</NuxtLink><NuxtLink to="/admin/bookings">Bookings</NuxtLink><NuxtLink to="/admin/users">Users</NuxtLink></aside><section><div class="stats"><div class="stat"><small class="muted">Frontend modules</small><strong>7</strong><span class="muted">Admin sections planned</span></div><div class="stat"><small class="muted">API modules available</small><strong>5</strong><span class="muted">Auth, users, airports, airlines, aircraft, flights</span></div><div class="stat"><small class="muted">Booking API</small><strong>—</strong><span class="muted">Not implemented yet</span></div></div><div class="panel" style="margin-top:18px"><h2>System status</h2><p>The backend currently supports authentication and flight reference data. Booking, passenger, ticket, seat inventory, payment and dashboard-statistics endpoints are still pending.</p><NuxtLink to="/admin/flights" class="btn btn-primary">Manage flights →</NuxtLink></div></section></div></div></template>
+import { apiError, fareLabel } from '~/utils/airlinkBookings'
+
+type Dashboard = { users: number; flights: number; bookings: number; pendingBookings: number; confirmedBookings: number; paidAmount: number | string }
+
+const store = useAirlinkStore()
+const api = useAirlinkApi()
+const dashboard = ref<Dashboard>()
+const error = ref('')
+
+onMounted(async () => {
+  store.hydrate()
+  if (!store.user) return navigateTo('/login')
+  if (String(store.user.role).toUpperCase() !== 'ADMIN') return navigateTo('/')
+  try {
+    dashboard.value = await api.request<Dashboard>('/admin/dashboard')
+  } catch (cause) {
+    error.value = apiError(cause, 'Could not load the dashboard.')
+  }
+})
+</script>
+
+<template>
+  <div class="container page-wrap">
+    <h1 class="page-title">Admin dashboard</h1>
+    <div class="admin-layout">
+      <AdminNav />
+      <section class="panel">
+        <p v-if="error" class="error" role="alert">{{ error }}</p>
+        <div v-else-if="dashboard" class="stats">
+          <div class="stat"><strong>{{ dashboard.users }}</strong> Users</div>
+          <div class="stat"><strong>{{ dashboard.flights }}</strong> Flights</div>
+          <div class="stat"><strong>{{ dashboard.bookings }}</strong> Bookings</div>
+          <div class="stat"><strong>{{ dashboard.pendingBookings }}</strong> Pending</div>
+          <div class="stat"><strong>{{ dashboard.confirmedBookings }}</strong> Confirmed</div>
+          <div class="stat"><strong>{{ fareLabel(dashboard.paidAmount) }}</strong> Payments recorded</div>
+        </div>
+        <AirplaneLoader v-else label="Loading dashboard…" />
+      </section>
+    </div>
+  </div>
+</template>
