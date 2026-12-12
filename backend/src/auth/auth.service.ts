@@ -7,6 +7,7 @@ import { UsersService } from '../users/users.service';
 import { RegisterDto } from './dto/register.dto';
 import * as bcrypt from 'bcrypt';
 import { Prisma } from '../generated/prisma/client';
+import { UserStatus } from '../generated/prisma/enums';
 import { LoginDto } from './dto/login.dto';
 import { JwtService } from '@nestjs/jwt';
 
@@ -62,6 +63,7 @@ export class AuthService {
 
     if (
       !user ||
+      user.status !== UserStatus.ACTIVE ||
       !(await bcrypt.compare(loginDto.password, user.passwordHash))
     ) {
       throw new UnauthorizedException('Invalid email or password');
