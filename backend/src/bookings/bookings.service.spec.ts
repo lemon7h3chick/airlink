@@ -21,7 +21,7 @@ describe('BookingsService', () => {
     },
     passenger: { create: jest.fn() },
     flightSeat: { updateMany: jest.fn(), findUnique: jest.fn() },
-    ticket: { create: jest.fn(), updateMany: jest.fn() },
+    ticket: { create: jest.fn(), findMany: jest.fn(), updateMany: jest.fn() },
     payment: { create: jest.fn(), update: jest.fn() },
   };
   const prismaBookingFindUnique = jest.fn();
@@ -46,6 +46,7 @@ describe('BookingsService', () => {
     );
     tx.booking.findMany.mockResolvedValue([]);
     tx.booking.updateMany.mockResolvedValue({ count: 0 });
+    tx.ticket.findMany.mockResolvedValue([]);
     tx.flight.findUnique.mockResolvedValue({
       id: 7,
       status: 'SCHEDULED',
@@ -128,9 +129,10 @@ describe('BookingsService', () => {
   });
 
   it('releases an expired reservation and marks its booking cancelled', async () => {
-    tx.booking.findMany.mockResolvedValue([
-      { id: 5, tickets: [{ seatId: 48 }] },
-    ]);
+    tx.ticket.findMany
+      .mockResolvedValueOnce([{ bookingId: 5 }])
+      .mockResolvedValueOnce([{ seatId: 48 }]);
+    tx.booking.findMany.mockResolvedValue([{ id: 5 }]);
     await service.releaseExpiredReservations(7);
     expect(tx.flightSeat.updateMany).toHaveBeenCalledWith({
       where: { id: { in: [48] } },

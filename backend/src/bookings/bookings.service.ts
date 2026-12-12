@@ -29,19 +29,32 @@ export class BookingsService {
     tx: Prisma.TransactionClient,
     flightId: number,
   ) {
+    const flightTickets = await tx.ticket.findMany({
+      where: { flightId },
+      select: { bookingId: true },
+    });
+    const candidateBookingIds = Array.from(
+      new Set(flightTickets.map(({ bookingId }) => bookingId)),
+    );
+    if (!candidateBookingIds.length) return;
+
     const expired = await tx.booking.findMany({
       where: {
+        id: { in: candidateBookingIds },
         status: BookingStatus.PENDING,
         expiresAt: { lte: new Date() },
-        tickets: { some: { flightId } },
       },
-      select: { id: true, tickets: { select: { seatId: true } } },
+      select: { id: true },
     });
     const bookingIds = expired.map(({ id }) => id);
     if (!bookingIds.length) return;
 
-    const seatIds = expired.flatMap(({ tickets }) =>
-      tickets.flatMap(({ seatId }) => (seatId === null ? [] : [seatId])),
+    const expiredTickets = await tx.ticket.findMany({
+      where: { bookingId: { in: bookingIds } },
+      select: { seatId: true },
+    });
+    const seatIds = expiredTickets.flatMap(({ seatId }) =>
+      seatId === null ? [] : [seatId],
     );
     if (seatIds.length) {
       await tx.flightSeat.updateMany({
@@ -141,6 +154,7 @@ export class BookingsService {
               );
           }
 
+          const tickets = [];
           for (let index = 0; index < passengers.length; index += 1) {
             const passenger = dto.passengers[index];
             const seat = passenger.seatId
@@ -148,7 +162,7 @@ export class BookingsService {
                   where: { id: passenger.seatId },
                 })
               : null;
-            await tx.ticket.create({
+            const ticket = await tx.ticket.create({
               data: {
                 bookingId: booking.id,
                 passengerId: passengers[index].id,
@@ -160,12 +174,15 @@ export class BookingsService {
                 fare: new Prisma.Decimal(fares[index]).div(100),
               },
             });
+            tickets.push({
+              ...ticket,
+              flight,
+              flightSeat: seat,
+              passenger: passengers[index],
+            });
           }
 
-          return tx.booking.findUniqueOrThrow({
-            where: { id: booking.id },
-            include: bookingInclude,
-          });
+          return { ...booking, passengers, tickets, payment: null };
         },
         { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
       );
