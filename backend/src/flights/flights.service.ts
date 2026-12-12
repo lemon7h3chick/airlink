@@ -7,14 +7,68 @@ import {
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateFlightDto } from './dto/create-flight.dto';
 import { UpdateFlightDto } from './dto/update-flight.dto';
+import { SearchFlightsDto } from './dto/search-flights.dto';
 import { Prisma } from '../generated/prisma/client';
+import {
+  BookingStatus,
+  FlightStatus,
+  PaymentStatus,
+} from '../generated/prisma/enums';
 
 @Injectable()
 export class FlightsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async findAll() {
-    return this.prisma.flight.findMany();
+  async findAll(query: SearchFlightsDto = {}) {
+    const where: Prisma.FlightWhereInput = {};
+    if (query.origin) where.origin = { code: query.origin.toUpperCase() };
+    if (query.destination)
+      where.destination = { code: query.destination.toUpperCase() };
+    if (query.date) {
+      // Flight dates entered by passengers are local calendar dates in Asia/Manila (UTC+8).
+      const start = new Date(`${query.date}T00:00:00+08:00`);
+      const end = new Date(start.getTime() + 24 * 60 * 60 * 1000);
+      where.departureAt = { gte: start, lt: end };
+    }
+    const flights = await this.prisma.flight.findMany({
+      where,
+      include: {
+        airline: true,
+        origin: true,
+        destination: true,
+        flightSeats: {
+          where: { isAvailable: true },
+          select: { id: true, isPromo: true },
+        },
+      },
+      orderBy: { departureAt: 'asc' },
+    });
+    return flights
+      .map(({ flightSeats, ...flight }) => ({
+        ...flight,
+        seatsAvailable: flightSeats.length,
+      }))
+      .filter(
+        (flight) =>
+          query.passengers === undefined ||
+          flight.seatsAvailable >= query.passengers,
+      );
+  }
+
+  async findOne(id: number) {
+    const flight = await this.prisma.flight.findUnique({
+      where: { id },
+      include: {
+        airline: true,
+        aircraft: true,
+        origin: true,
+        destination: true,
+        flightSeats: { orderBy: { seatNumber: 'asc' } },
+      },
+    });
+    if (!flight)
+      throw new NotFoundException(`Flight with ID "${id}" was not found`);
+    return flight;
   }
 
   async create(data: CreateFlightDto) {
@@ -39,7 +93,51 @@ export class FlightsService {
       throw new BadRequestException('Provide at least one field to update');
 
     try {
-      return await this.prisma.flight.update({ where: { id }, data });
+      if (data.status !== FlightStatus.CANCELLED)
+        return await this.prisma.flight.update({ where: { id }, data });
+
+      return await this.prisma.$transaction(async (tx) => {
+        const flight = await tx.flight.update({ where: { id }, data });
+        const bookings = await tx.booking.findMany({
+          where: {
+            status: { not: BookingStatus.CANCELLED },
+            tickets: { some: { flightId: id } },
+          },
+          select: { id: true },
+        });
+        const bookingIds = bookings.map(({ id: bookingId }) => bookingId);
+        if (bookingIds.length) {
+          const tickets = await tx.ticket.findMany({
+            where: { bookingId: { in: bookingIds } },
+            select: { seatId: true },
+          });
+          const seatIds = tickets.flatMap(({ seatId }) =>
+            seatId === null ? [] : [seatId],
+          );
+          if (seatIds.length) {
+            await tx.flightSeat.updateMany({
+              where: { id: { in: seatIds } },
+              data: { isAvailable: true },
+            });
+            await tx.ticket.updateMany({
+              where: { bookingId: { in: bookingIds } },
+              data: { seatId: null },
+            });
+          }
+          await tx.payment.updateMany({
+            where: {
+              bookingId: { in: bookingIds },
+              status: PaymentStatus.COMPLETED,
+            },
+            data: { status: PaymentStatus.REFUNDED },
+          });
+          await tx.booking.updateMany({
+            where: { id: { in: bookingIds } },
+            data: { status: BookingStatus.CANCELLED, expiresAt: null },
+          });
+        }
+        return flight;
+      });
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError) {
         if (error.code === 'P2025')

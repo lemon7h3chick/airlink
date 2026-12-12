@@ -13,6 +13,7 @@ describe('Flights routes', () => {
   let app: INestApplication;
 
   const findAll = jest.fn();
+  const findOne = jest.fn();
   const create = jest.fn();
   const update = jest.fn();
   const deleteFlight = jest.fn();
@@ -36,6 +37,7 @@ describe('Flights routes', () => {
 
   beforeEach(async () => {
     findAll.mockReset().mockResolvedValue([flight]);
+    findOne.mockReset().mockResolvedValue(flight);
     create.mockReset().mockResolvedValue(flight);
     update.mockReset().mockResolvedValue(flight);
     deleteFlight.mockReset().mockResolvedValue(flight);
@@ -52,7 +54,7 @@ describe('Flights routes', () => {
       .overrideProvider(PrismaService)
       .useValue({})
       .overrideProvider(FlightsService)
-      .useValue({ findAll, create, update, delete: deleteFlight })
+      .useValue({ findAll, findOne, create, update, delete: deleteFlight })
       .overrideProvider(JwtService)
       .useValue({ verify })
       .compile();
@@ -80,6 +82,28 @@ describe('Flights routes', () => {
       .expect([flight]);
 
     expect(findAll).toHaveBeenCalledTimes(1);
+  });
+
+  it('passes validated search filters to the service', async () => {
+    await request(app.getHttpServer())
+      .get(
+        '/api/flights?origin=MNL&destination=CEB&date=2027-01-15&passengers=2',
+      )
+      .expect(200);
+    expect(findAll).toHaveBeenCalledWith({
+      origin: 'MNL',
+      destination: 'CEB',
+      date: '2027-01-15',
+      passengers: 2,
+    });
+  });
+
+  it('returns flight details by numeric id', async () => {
+    await request(app.getHttpServer())
+      .get('/api/flights/1')
+      .expect(200)
+      .expect(flight);
+    expect(findOne).toHaveBeenCalledWith(1);
   });
 
   it('requires authentication for admin routes', async () => {
