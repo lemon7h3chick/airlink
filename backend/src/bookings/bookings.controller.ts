@@ -9,6 +9,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { Request } from 'express';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { AuthGuard } from '../auth/guards/auth.guard';
 import { CreateBookingDto } from './dto/create-booking.dto';
 import { BookingsService } from './bookings.service';
@@ -18,6 +19,8 @@ import { Body } from '@nestjs/common';
 type AuthenticatedRequest = Request & { user: BookingRequestUser };
 
 @Controller('bookings')
+@ApiTags('Bookings')
+@ApiBearerAuth('bearer')
 @UseGuards(AuthGuard)
 export class BookingsController {
   constructor(private readonly bookingsService: BookingsService) {}

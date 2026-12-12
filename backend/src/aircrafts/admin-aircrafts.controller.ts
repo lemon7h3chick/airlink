@@ -7,6 +7,7 @@ import {
   Post,
   UseGuards,
 } from '@nestjs/common';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { AuthGuard } from '../auth/guards/auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
@@ -16,6 +17,8 @@ import { CreateAircraftDto } from './dto/create-aircraft.dto';
 import { UpdateAircraftDto } from './dto/update-aircraft.dto';
 
 @Controller('admin/aircrafts')
+@ApiTags('Admin Aircraft')
+@ApiBearerAuth('bearer')
 @Roles([UserRole.ADMIN])
 @UseGuards(AuthGuard, RolesGuard)
 export class AdminAircraftsController {
