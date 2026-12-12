@@ -1,0 +1,361 @@
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { randomBytes } from 'node:crypto';
+import { Prisma } from '../generated/prisma/client';
+import {
+  BookingStatus,
+  PaymentStatus,
+  TravelClass,
+} from '../generated/prisma/enums';
+import { PrismaService } from '../prisma/prisma.service';
+import { CreateBookingDto } from './dto/create-booking.dto';
+import { CreatePaymentDto } from './dto/create-payment.dto';
+
+const bookingInclude = {
+  passengers: true,
+  tickets: { include: { flight: true, flightSeat: true, passenger: true } },
+  payment: true,
+} satisfies Prisma.BookingInclude;
+
+@Injectable()
+export class BookingsService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  private async expireReservations(
+    tx: Prisma.TransactionClient,
+    flightId: number,
+  ) {
+    const expired = await tx.booking.findMany({
+      where: {
+        status: BookingStatus.PENDING,
+        expiresAt: { lte: new Date() },
+        tickets: { some: { flightId } },
+      },
+      select: { id: true, tickets: { select: { seatId: true } } },
+    });
+    const bookingIds = expired.map(({ id }) => id);
+    if (!bookingIds.length) return;
+
+    const seatIds = expired.flatMap(({ tickets }) =>
+      tickets.flatMap(({ seatId }) => (seatId === null ? [] : [seatId])),
+    );
+    if (seatIds.length) {
+      await tx.flightSeat.updateMany({
+        where: { id: { in: seatIds } },
+        data: { isAvailable: true },
+      });
+      await tx.ticket.updateMany({
+        where: { bookingId: { in: bookingIds } },
+        data: { seatId: null },
+      });
+    }
+    await tx.booking.updateMany({
+      where: { id: { in: bookingIds } },
+      data: { status: BookingStatus.CANCELLED, expiresAt: null },
+    });
+  }
+
+  async releaseExpiredReservations(flightId: number) {
+    await this.prisma.$transaction((tx) =>
+      this.expireReservations(tx, flightId),
+    );
+  }
+
+  async create(userId: number, dto: CreateBookingDto) {
+    if (!Number.isInteger(userId) || userId < 1)
+      throw new BadRequestException('Authenticated user is invalid');
+
+    const seatIds = dto.passengers.flatMap((p) => (p.seatId ? [p.seatId] : []));
+    if (new Set(seatIds).size !== seatIds.length)
+      throw new BadRequestException('Each traveler must have a different seat');
+    for (const passenger of dto.passengers) {
+      const lapInfant = passenger.isLapInfant ?? false;
+      if (lapInfant === (passenger.seatId !== undefined))
+        throw new BadRequestException(
+          'Lap infants cannot have a seat; every other traveler must choose one',
+        );
+      if (Boolean(passenger.idType) !== Boolean(passenger.idNumber))
+        throw new BadRequestException(
+          'Provide both ID type and ID number, or neither',
+        );
+    }
+
+    try {
+      return await this.prisma.$transaction(
+        async (tx) => {
+          await this.expireReservations(tx, dto.flightId);
+          const flight = await tx.flight.findUnique({
+            where: { id: dto.flightId },
+          });
+          if (!flight)
+            throw new NotFoundException(`Flight ${dto.flightId} was not found`);
+          if (flight.status === 'CANCELLED')
+            throw new ConflictException('This flight is cancelled');
+
+          const fares = dto.passengers.map((p) =>
+            p.isLapInfant ? 0 : flight.basePrice.mul(100).toNumber(),
+          );
+          const totalCents = fares.reduce((sum, fare) => sum + fare, 0);
+          const booking = await tx.booking.create({
+            data: {
+              userId,
+              bookingRef: `AL${Array.from(randomBytes(4).subarray(0, 4), (byte) => '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ'[byte % 36]).join('')}`,
+              status: BookingStatus.PENDING,
+              expiresAt: new Date(Date.now() + 15 * 60 * 1000),
+              totalAmount: new Prisma.Decimal(totalCents).div(100),
+            },
+          });
+
+          const passengers = [];
+          for (const passenger of dto.passengers) {
+            passengers.push(
+              await tx.passenger.create({
+                data: {
+                  firstName: passenger.firstName.trim(),
+                  lastName: passenger.lastName.trim(),
+                  dateOfBirth: passenger.dateOfBirth,
+                  idType: passenger.idType,
+                  idNumber: passenger.idNumber?.trim(),
+                  bookingId: booking.id,
+                },
+              }),
+            );
+          }
+
+          if (seatIds.length) {
+            const claimed = await tx.flightSeat.updateMany({
+              where: {
+                id: { in: seatIds },
+                flightId: dto.flightId,
+                isAvailable: true,
+              },
+              data: { isAvailable: false },
+            });
+            if (claimed.count !== seatIds.length)
+              throw new ConflictException(
+                'One or more selected seats are unavailable',
+              );
+          }
+
+          for (let index = 0; index < passengers.length; index += 1) {
+            const passenger = dto.passengers[index];
+            const seat = passenger.seatId
+              ? await tx.flightSeat.findUnique({
+                  where: { id: passenger.seatId },
+                })
+              : null;
+            await tx.ticket.create({
+              data: {
+                bookingId: booking.id,
+                passengerId: passengers[index].id,
+                flightId: flight.id,
+                seatId: passenger.seatId,
+                seatNumber: seat?.seatNumber,
+                travelClass: passenger.travelClass ?? TravelClass.ECONOMY,
+                isLapInfant: passenger.isLapInfant ?? false,
+                fare: new Prisma.Decimal(fares[index]).div(100),
+              },
+            });
+          }
+
+          return tx.booking.findUniqueOrThrow({
+            where: { id: booking.id },
+            include: bookingInclude,
+          });
+        },
+        { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+      );
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError) {
+        if (error.code === 'P2002')
+          throw new ConflictException(
+            'A booking or seat assignment conflicts with an existing record',
+          );
+        if (error.code === 'P2034')
+          throw new ConflictException(
+            'The selected seats changed during booking; please try again',
+          );
+        if (error.code === 'P2003')
+          throw new BadRequestException(
+            'A selected seat or flight no longer exists',
+          );
+      }
+      throw error;
+    }
+  }
+
+  findMine(userId: number) {
+    return this.prisma.booking.findMany({
+      where: { userId },
+      include: bookingInclude,
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  async findOneForOwner(id: number, userId: number) {
+    const booking = await this.prisma.booking.findUnique({
+      where: { id },
+      include: bookingInclude,
+    });
+    if (!booking) throw new NotFoundException(`Booking ${id} was not found`);
+    if (booking.userId !== userId)
+      throw new NotFoundException(`Booking ${id} was not found`);
+    return booking;
+  }
+
+  async cancel(id: number, userId: number) {
+    return this.cancelBooking(id, userId);
+  }
+
+  async cancelBooking(id: number, ownerId?: number) {
+    return this.prisma.$transaction(async (tx) => {
+      const booking = await tx.booking.findUnique({
+        where: { id },
+        include: { tickets: true, payment: true },
+      });
+      if (!booking || (ownerId !== undefined && booking.userId !== ownerId))
+        throw new NotFoundException(`Booking ${id} was not found`);
+      if (booking.status === BookingStatus.CANCELLED)
+        throw new ConflictException('Booking is already cancelled');
+
+      const seatIds = booking.tickets.flatMap((ticket) =>
+        ticket.seatId ? [ticket.seatId] : [],
+      );
+      if (seatIds.length) {
+        await tx.flightSeat.updateMany({
+          where: { id: { in: seatIds } },
+          data: { isAvailable: true },
+        });
+        await tx.ticket.updateMany({
+          where: { bookingId: id },
+          data: { seatId: null },
+        });
+      }
+      if (booking.payment?.status === PaymentStatus.COMPLETED)
+        await tx.payment.update({
+          where: { bookingId: id },
+          data: { status: PaymentStatus.REFUNDED },
+        });
+      return tx.booking.update({
+        where: { id },
+        data: { status: BookingStatus.CANCELLED, expiresAt: null },
+        include: bookingInclude,
+      });
+    });
+  }
+
+  async pay(userId: number, dto: CreatePaymentDto) {
+    const pending = await this.prisma.booking.findUnique({
+      where: { id: dto.bookingId },
+      select: {
+        userId: true,
+        status: true,
+        expiresAt: true,
+        tickets: { select: { flightId: true } },
+      },
+    });
+    if (!pending || pending.userId !== userId)
+      throw new NotFoundException(`Booking ${dto.bookingId} was not found`);
+    if (
+      pending.status === BookingStatus.PENDING &&
+      pending.expiresAt &&
+      pending.expiresAt <= new Date()
+    ) {
+      const flightId = pending.tickets[0]?.flightId;
+      if (flightId !== undefined)
+        await this.releaseExpiredReservations(flightId);
+      throw new ConflictException(
+        'The seat hold expired; please start a new booking',
+      );
+    }
+
+    try {
+      return await this.prisma.$transaction(
+        async (tx) => {
+          const booking = await tx.booking.findUnique({
+            where: { id: dto.bookingId },
+          });
+          if (!booking || booking.userId !== userId)
+            throw new NotFoundException(
+              `Booking ${dto.bookingId} was not found`,
+            );
+          if (booking.status !== BookingStatus.PENDING)
+            throw new ConflictException('Only pending bookings can be paid');
+          if (booking.expiresAt && booking.expiresAt <= new Date())
+            throw new ConflictException(
+              'The seat hold expired; please start a new booking',
+            );
+          const payment = await tx.payment.create({
+            data: {
+              bookingId: booking.id,
+              method: dto.method,
+              amount: booking.totalAmount,
+              status: PaymentStatus.COMPLETED,
+              reference: `PAY-${randomBytes(8).toString('hex').toUpperCase()}`,
+              paidAt: new Date(),
+            },
+          });
+          await tx.booking.update({
+            where: { id: booking.id },
+            data: { status: BookingStatus.CONFIRMED, expiresAt: null },
+          });
+          return payment;
+        },
+        { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+      );
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2034'
+      )
+        throw new ConflictException(
+          'The booking changed while payment was processing; please retry',
+        );
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      )
+        throw new ConflictException('This booking already has a payment');
+      throw error;
+    }
+  }
+
+  async getDashboardSummary() {
+    const [users, flights, bookings, pendingBookings, confirmedBookings, paid] =
+      await Promise.all([
+        this.prisma.user.count(),
+        this.prisma.flight.count(),
+        this.prisma.booking.count(),
+        this.prisma.booking.count({ where: { status: BookingStatus.PENDING } }),
+        this.prisma.booking.count({
+          where: { status: BookingStatus.CONFIRMED },
+        }),
+        this.prisma.payment.aggregate({
+          where: { status: PaymentStatus.COMPLETED },
+          _sum: { amount: true },
+        }),
+      ]);
+    return {
+      users,
+      flights,
+      bookings,
+      pendingBookings,
+      confirmedBookings,
+      paidAmount: paid._sum.amount ?? new Prisma.Decimal(0),
+    };
+  }
+  findAllForAdmin(status?: BookingStatus) {
+    return this.prisma.booking.findMany({
+      where: status ? { status } : undefined,
+      include: {
+        ...bookingInclude,
+        user: { select: { id: true, email: true, fullName: true } },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+}

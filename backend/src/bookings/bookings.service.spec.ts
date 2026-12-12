@@ -1,0 +1,171 @@
+import { ConflictException, NotFoundException } from '@nestjs/common';
+import { Prisma } from '../generated/prisma/client';
+import {
+  BookingStatus,
+  PaymentMethod,
+  PaymentStatus,
+} from '../generated/prisma/enums';
+import { PrismaService } from '../prisma/prisma.service';
+import { BookingsService } from './bookings.service';
+
+describe('BookingsService', () => {
+  const tx = {
+    flight: { findUnique: jest.fn() },
+    booking: {
+      findMany: jest.fn(),
+      updateMany: jest.fn(),
+      create: jest.fn(),
+      findUnique: jest.fn(),
+      findUniqueOrThrow: jest.fn(),
+      update: jest.fn(),
+    },
+    passenger: { create: jest.fn() },
+    flightSeat: { updateMany: jest.fn(), findUnique: jest.fn() },
+    ticket: { create: jest.fn(), updateMany: jest.fn() },
+    payment: { create: jest.fn(), update: jest.fn() },
+  };
+  const prismaBookingFindUnique = jest.fn();
+  const transaction = jest.fn();
+  const prisma = {
+    $transaction: transaction,
+    booking: { findUnique: prismaBookingFindUnique },
+  } as unknown as PrismaService;
+  let service: BookingsService;
+  const booking = {
+    id: 5,
+    userId: 42,
+    status: BookingStatus.PENDING,
+    totalAmount: new Prisma.Decimal('2499.00'),
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    prismaBookingFindUnique.mockResolvedValue(booking);
+    transaction.mockImplementation((callback: (value: typeof tx) => unknown) =>
+      callback(tx),
+    );
+    tx.booking.findMany.mockResolvedValue([]);
+    tx.booking.updateMany.mockResolvedValue({ count: 0 });
+    tx.flight.findUnique.mockResolvedValue({
+      id: 7,
+      status: 'SCHEDULED',
+      basePrice: new Prisma.Decimal('2499.00'),
+    });
+    tx.booking.create.mockResolvedValue(booking);
+    tx.passenger.create.mockResolvedValue({ id: 11 });
+    tx.flightSeat.updateMany.mockResolvedValue({ count: 1 });
+    tx.flightSeat.findUnique.mockResolvedValue({ id: 48, seatNumber: '12A' });
+    tx.ticket.create.mockResolvedValue({ id: 20 });
+    tx.booking.findUniqueOrThrow.mockResolvedValue(booking);
+    tx.booking.findUnique.mockResolvedValue(booking);
+    tx.payment.create.mockResolvedValue({
+      id: 12,
+      amount: booking.totalAmount,
+      status: PaymentStatus.COMPLETED,
+    });
+    tx.booking.update.mockResolvedValue({
+      ...booking,
+      status: BookingStatus.CONFIRMED,
+    });
+    service = new BookingsService(prisma);
+  });
+
+  it('prices and creates tickets from the flight while claiming its seats in one serializable transaction', async () => {
+    await service.create(42, {
+      flightId: 7,
+      passengers: [
+        {
+          firstName: ' Alex ',
+          lastName: 'Reyes',
+          dateOfBirth: new Date('2004-03-21'),
+          seatId: 48,
+        },
+      ],
+    });
+
+    expect(tx.booking.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        userId: 42,
+        status: BookingStatus.PENDING,
+        totalAmount: new Prisma.Decimal('2499'),
+      }),
+    });
+    expect(tx.flightSeat.updateMany).toHaveBeenCalledWith({
+      where: { id: { in: [48] }, flightId: 7, isAvailable: true },
+      data: { isAvailable: false },
+    });
+    expect(tx.ticket.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        bookingId: 5,
+        passengerId: 11,
+        flightId: 7,
+        seatId: 48,
+        seatNumber: '12A',
+        fare: new Prisma.Decimal('2499'),
+      }),
+    });
+    expect(transaction).toHaveBeenCalledWith(expect.any(Function), {
+      isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+    });
+  });
+
+  it('rejects a seat that another booking claimed', async () => {
+    tx.flightSeat.updateMany.mockResolvedValue({ count: 0 });
+    await expect(
+      service.create(42, {
+        flightId: 7,
+        passengers: [
+          {
+            firstName: 'Alex',
+            lastName: 'Reyes',
+            dateOfBirth: new Date('2004-03-21'),
+            seatId: 48,
+          },
+        ],
+      }),
+    ).rejects.toBeInstanceOf(ConflictException);
+    expect(tx.ticket.create).not.toHaveBeenCalled();
+  });
+
+  it('releases an expired reservation and marks its booking cancelled', async () => {
+    tx.booking.findMany.mockResolvedValue([
+      { id: 5, tickets: [{ seatId: 48 }] },
+    ]);
+    await service.releaseExpiredReservations(7);
+    expect(tx.flightSeat.updateMany).toHaveBeenCalledWith({
+      where: { id: { in: [48] } },
+      data: { isAvailable: true },
+    });
+    expect(tx.ticket.updateMany).toHaveBeenCalledWith({
+      where: { bookingId: { in: [5] } },
+      data: { seatId: null },
+    });
+    expect(tx.booking.updateMany).toHaveBeenCalledWith({
+      where: { id: { in: [5] } },
+      data: { status: BookingStatus.CANCELLED, expiresAt: null },
+    });
+  });
+
+  it('hides another account’s booking as not found', async () => {
+    prismaBookingFindUnique.mockResolvedValue({ ...booking, userId: 99 });
+    await expect(service.findOneForOwner(5, 42)).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+  });
+
+  it('records the server-side booking total and confirms only an owned pending booking', async () => {
+    await service.pay(42, { bookingId: 5, method: PaymentMethod.CARD });
+    expect(tx.payment.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        bookingId: 5,
+        method: PaymentMethod.CARD,
+        amount: booking.totalAmount,
+        status: PaymentStatus.COMPLETED,
+      }),
+    });
+    expect(tx.booking.update).toHaveBeenCalledWith({
+      where: { id: 5 },
+      data: { status: BookingStatus.CONFIRMED, expiresAt: null },
+    });
+  });
+});

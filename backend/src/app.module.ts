@@ -9,6 +9,7 @@ import { AirlinesModule } from './airlines/airlines.module';
 import { AircraftsModule } from './aircrafts/aircrafts.module';
 import { FlightsModule } from './flights/flights.module';
 import { FlightSeatsModule } from './flight-seats/flight-seats.module';
+import { BookingsModule } from './bookings/bookings.module';
 
 @Module({
   imports: [
@@ -20,6 +21,7 @@ import { FlightSeatsModule } from './flight-seats/flight-seats.module';
     AircraftsModule,
     FlightsModule,
     FlightSeatsModule,
+    BookingsModule,
   ],
   controllers: [AppController],
   providers: [AppService],
