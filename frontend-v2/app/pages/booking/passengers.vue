@@ -695,8 +695,8 @@ onMounted(async () => {
   gap: 5px 12px;
   padding: 15px 18px;
   border: 1px solid var(--line);
-  border-radius: 16px;
-  background: var(--ivory);
+  border-radius: 8px;
+  background: var(--mist);
 }
 .route-code {
   font-family: Poppins, Inter, sans-serif;
@@ -735,7 +735,7 @@ onMounted(async () => {
   height: 27px;
   border: 1px solid var(--line);
   border-radius: 50%;
-  background: #fff;
+  background: var(--white);
   font-size: 0.75rem;
 }
 .booking-steps .step-current {
@@ -780,20 +780,20 @@ onMounted(async () => {
   white-space: nowrap;
   padding: 7px 11px;
   border-radius: 999px;
-  background: #e6f3ec;
-  color: #286443;
+  background: var(--cloud);
+  color: var(--green);
   font-size: 0.76rem;
   font-weight: 700;
 }
 .availability-low {
-  background: var(--cream);
-  color: #795e20;
+  background: var(--mist);
+  color: var(--ink);
 }
 .traveler-card {
   padding: 20px;
   border: 1px solid var(--line);
-  border-radius: 16px;
-  background: white;
+  border-radius: 8px;
+  background: var(--white);
 }
 .traveler-card-heading {
   display: flex;
@@ -829,8 +829,8 @@ onMounted(async () => {
 .auto-tag {
   padding: 4px 7px;
   border-radius: 999px;
-  background: var(--ivory);
-  color: #705a24;
+  background: var(--mist);
+  color: var(--ink);
   font:
     700 0.58rem Inter,
     sans-serif;
@@ -840,14 +840,14 @@ onMounted(async () => {
   width: 33px;
   height: 33px;
   border: 1px solid var(--line);
-  border-radius: 9px;
-  background: #fff;
+  border-radius: 8px;
+  background: var(--white);
   color: var(--muted);
   font-size: 1.3rem;
   cursor: pointer;
 }
 .remove-traveler:hover {
-  border-color: #d9a3a0;
+  border-color: var(--red);
   color: var(--red);
 }
 .traveler-fields {
@@ -863,7 +863,7 @@ onMounted(async () => {
   display: grid;
   gap: 6px;
   min-width: 0;
-  color: #475775;
+  color: var(--muted);
   font-size: 0.8rem;
   font-weight: 650;
 }
@@ -873,9 +873,9 @@ onMounted(async () => {
   min-width: 0;
   height: 45px;
   padding: 0 12px;
-  border: 1px solid #dbe2ec;
-  border-radius: 10px;
-  background: #fbfcfe;
+  border: 1px solid var(--sky);
+  border-radius: 8px;
+  background: var(--white);
   color: var(--ink);
   font:
     500 0.9rem Inter,
@@ -884,9 +884,9 @@ onMounted(async () => {
 }
 .field input:focus,
 .field select:focus {
-  outline: 2px solid #b9c8ec;
+  outline: 3px solid rgb(141 168 255 / 35%);
   border-color: var(--blue);
-  background: white;
+  background: var(--white);
 }
 .infant-options {
   margin-top: 17px;
@@ -907,13 +907,13 @@ onMounted(async () => {
   gap: 9px;
   padding: 12px;
   border: 1px solid var(--line);
-  border-radius: 12px;
-  background: #fff;
+  border-radius: 8px;
+  background: var(--white);
   cursor: pointer;
 }
 .choice-card.selected {
   border-color: var(--blue);
-  background: #f5f7fd;
+  background: var(--mist);
 }
 .choice-card input {
   margin-top: 3px;
@@ -939,9 +939,9 @@ onMounted(async () => {
 .age-note {
   margin: 14px 0 0;
   padding: 11px 13px;
-  border-radius: 10px;
-  background: var(--ivory);
-  color: #665522;
+  border-radius: 8px;
+  background: var(--mist);
+  color: var(--ink);
   font-size: 0.83rem;
 }
 .adult-id-fields {
@@ -962,9 +962,9 @@ onMounted(async () => {
   gap: 11px;
   min-height: 55px;
   padding: 9px 15px;
-  border: 1px dashed #99add8;
-  border-radius: 12px;
-  background: #f9faff;
+  border: 1px dashed var(--sky);
+  border-radius: 8px;
+  background: var(--cloud);
   color: var(--blue);
   font-weight: 700;
   text-align: left;
@@ -976,8 +976,8 @@ onMounted(async () => {
   place-items: center;
   width: 30px;
   height: 30px;
-  border-radius: 9px;
-  background: #e8eefb;
+  border-radius: 8px;
+  background: var(--mist);
   font-size: 1.2rem;
 }
 .add-traveler-button small,
@@ -993,16 +993,16 @@ onMounted(async () => {
   cursor: not-allowed;
 }
 .add-lap-button {
-  border-color: #d7c794;
-  background: #fffdf7;
-  color: #725c2a;
+  border-color: var(--sky);
+  background: var(--white);
+  color: var(--blue);
 }
 .add-lap-button > span:first-child {
-  background: var(--ivory);
+  background: var(--mist);
 }
 .feedback {
   padding: 12px 14px;
-  border-radius: 11px;
+  border-radius: 8px;
   font-size: 0.83rem;
 }
 .feedback button {
@@ -1019,12 +1019,14 @@ onMounted(async () => {
   cursor: pointer;
 }
 .error-box {
-  background: #fff1f0;
-  color: #9d382f;
+  border: 1px solid var(--red);
+  background: var(--white);
+  color: var(--red);
 }
 .capacity-box {
-  background: var(--cream);
-  color: #664e18;
+  border: 1px solid var(--sky);
+  background: var(--mist);
+  color: var(--ink);
 }
 .continue-button {
   display: flex;
@@ -1034,14 +1036,14 @@ onMounted(async () => {
   min-height: 54px;
   padding: 0 18px;
   border: 0;
-  border-radius: 12px;
+  border-radius: 8px;
   background: var(--blue);
   color: white;
   font-weight: 700;
   cursor: pointer;
 }
 .continue-button:hover:not(:disabled) {
-  background: #20378f;
+  background: var(--ink);
 }
 .continue-button span {
   font-size: 1.15rem;
@@ -1055,8 +1057,8 @@ onMounted(async () => {
   top: 100px;
   padding: 22px;
   border: 1px solid var(--line);
-  border-radius: 16px;
-  background: white;
+  border-radius: 8px;
+  background: var(--white);
 }
 .sidebar-label,
 .contact-summary small {
@@ -1086,7 +1088,7 @@ onMounted(async () => {
   display: flex;
   justify-content: space-between;
   padding: 7px 0;
-  color: #586780;
+  color: var(--muted);
   font-size: 0.85rem;
 }
 .sidebar-stat strong {
@@ -1097,8 +1099,8 @@ onMounted(async () => {
   gap: 10px;
   margin-top: 16px;
   padding: 12px;
-  border-radius: 12px;
-  background: #f5f7fc;
+  border-radius: 8px;
+  background: var(--cloud);
 }
 .companion-icon {
   color: var(--blue);
@@ -1182,7 +1184,7 @@ onMounted(async () => {
     position: sticky;
     bottom: 12px;
     z-index: 5;
-    box-shadow: 0 8px 24px #1b255933;
+    box-shadow: var(--shadow-hover);
   }
 }
 </style>

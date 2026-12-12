@@ -193,8 +193,8 @@ async function remove(airport: any) {
   display: inline-block;
   padding: 5px 9px;
   border-radius: 999px;
-  background: #e5f5f1;
-  color: #2c6558;
+  background: var(--cloud);
+  color: var(--green);
   font-weight: 700;
   font-size: 0.78rem;
 }

@@ -387,7 +387,7 @@ function toggle(seat: FlightSeat) {
   display: flex;
   max-width: 640px;
   margin: 28px 0;
-  color: #8b94ac;
+  color: var(--muted);
   border-bottom: 1px solid var(--line);
 }
 .booking-progress span {
@@ -409,7 +409,7 @@ function toggle(seat: FlightSeat) {
   width: 24px;
   height: 24px;
   border-radius: 50%;
-  background: #eff2f8;
+  background: var(--mist);
   font-style: normal;
   font-size: 0.75rem;
 }
@@ -443,8 +443,8 @@ function toggle(seat: FlightSeat) {
 .aircraft-label {
   padding: 7px 10px;
   border-radius: 999px;
-  background: #f3f5fa;
-  color: #56617b;
+  background: var(--mist);
+  color: var(--ink);
   font-size: 0.78rem;
 }
 .seat-legend {
@@ -454,7 +454,7 @@ function toggle(seat: FlightSeat) {
   margin: 18px 0;
   padding: 12px;
   border-radius: 8px;
-  background: #f8f9fb;
+  background: var(--cloud);
 }
 .seat-legend span {
   display: inline-flex;
@@ -465,24 +465,24 @@ function toggle(seat: FlightSeat) {
 .legend-seat {
   width: 14px;
   height: 14px;
-  border: 1px solid #7180a5;
+  border: 1px solid var(--ink);
   border-radius: 4px;
 }
 .legend-seat.econ {
-  background: var(--seafoam);
+  background: var(--sky);
 }
 .legend-seat.business {
-  background: var(--lavender);
+  background: var(--blue);
 }
 .legend-seat.first {
-  background: var(--warm-gold);
+  background: var(--peri);
 }
 .legend-seat.promo {
-  background: white;
-  border: 2px solid #29846b;
+  background: var(--white);
+  border: 2px solid var(--green);
 }
 .legend-seat.occupied {
-  background: #d9deea;
+  background: var(--mist);
 }
 .traveler-selectors {
   display: flex;
@@ -498,16 +498,16 @@ function toggle(seat: FlightSeat) {
   padding: 9px 12px;
   border: 1px solid var(--line);
   border-radius: 8px;
-  background: white;
+  background: var(--white);
   text-align: left;
   cursor: pointer;
 }
 .traveler-selector.active {
   border-color: var(--blue);
-  box-shadow: 0 0 0 2px #2a45b018;
+  box-shadow: 0 0 0 2px var(--soft-blue);
 }
 .traveler-selector.complete:not(.active) {
-  background: #f8fbfa;
+  background: var(--cloud);
 }
 .traveler-selector:disabled {
   cursor: default;
@@ -518,7 +518,7 @@ function toggle(seat: FlightSeat) {
   width: 25px;
   height: 25px;
   border-radius: 50%;
-  background: #eff2f8;
+  background: var(--mist);
   font-weight: 700;
   font-size: 0.78rem;
 }
@@ -539,7 +539,7 @@ function toggle(seat: FlightSeat) {
   justify-content: center;
   gap: 12px;
   margin: 22px 0 10px;
-  color: #7681a2;
+  color: var(--muted);
   font-size: 0.68rem;
   font-weight: 700;
   letter-spacing: 0.12em;
@@ -567,7 +567,7 @@ function toggle(seat: FlightSeat) {
 .row-heading,
 .letter-heading {
   text-align: center;
-  color: #697397;
+  color: var(--muted);
   font-size: 0.68rem;
   font-weight: 700;
 }
@@ -589,20 +589,20 @@ function toggle(seat: FlightSeat) {
   opacity: 0.78;
 }
 .section-first {
-  background: #fbf0d1;
-  color: #755a21;
+  background: var(--peri);
+  color: var(--ink);
 }
 .section-business {
-  background: #eee8fb;
-  color: #544278;
+  background: var(--blue);
+  color: var(--white);
 }
 .section-economy {
-  background: #e5f5f1;
-  color: #2c6558;
+  background: var(--sky);
+  color: var(--ink);
 }
 .row-number {
   text-align: center;
-  color: #697397;
+  color: var(--muted);
   font-size: 0.72rem;
 }
 .seat-button {
@@ -611,7 +611,7 @@ function toggle(seat: FlightSeat) {
   place-items: center;
   min-height: 39px;
   padding: 4px 2px;
-  border: 1px solid #7b8bab;
+  border: 1px solid var(--ink);
   border-radius: 6px;
   color: var(--ink);
   cursor: pointer;
@@ -619,16 +619,18 @@ function toggle(seat: FlightSeat) {
   font-weight: 700;
 }
 .seat-economy {
-  background: var(--seafoam);
+  background: var(--sky);
 }
 .seat-business {
-  background: var(--lavender);
+  background: var(--blue);
+  color: var(--white);
 }
 .seat-first {
-  background: var(--warm-gold);
+  background: var(--peri);
+  color: var(--ink);
 }
 .seat-button.promo-seat {
-  border: 2px solid #29846b;
+  border: 2px solid var(--green);
 }
 .seat-button.selected {
   background: var(--blue);
@@ -636,12 +638,12 @@ function toggle(seat: FlightSeat) {
   color: white;
 }
 .seat-button.assigned {
-  outline: 2px solid #8b94ac;
+  outline: 2px solid var(--muted);
   outline-offset: 1px;
 }
 .seat-button.occupied {
-  background: #d9deea;
-  color: #7b8295;
+  background: var(--mist);
+  color: var(--muted);
   cursor: not-allowed;
 }
 .promo-star {
@@ -649,7 +651,7 @@ function toggle(seat: FlightSeat) {
   top: 1px;
   right: 3px;
   font-size: 0.48rem;
-  color: #27715d;
+  color: var(--green);
 }
 .seat-number {
   line-height: 1.1;
@@ -684,7 +686,7 @@ function toggle(seat: FlightSeat) {
   font-size: 0.75rem;
 }
 .lap-fare {
-  color: var(--seafoam-deep);
+  color: var(--green);
 }
 .selection-total {
   display: flex;

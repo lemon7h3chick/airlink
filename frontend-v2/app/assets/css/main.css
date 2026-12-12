@@ -1,23 +1,19 @@
 :root {
-  --cloud: #f5f8ff;
-  --ivory: #fff8de;
-  --cream: #fff2c6;
-  --sky: #aac4f5;
+  --cloud: #f7faff;
+  --white: #fdfeff;
+  --mist: #eaf1fc;
+  --sky: #bcd3f7;
   --peri: #8da8ff;
   --blue: #2a45b0;
   --ink: #1b2559;
-  --muted: #697397;
-  --line: #dce5fa;
-  --white: #fff;
+  --muted: #2a45b0;
+  --line: #eaf1fc;
   --green: #1b6b3a;
   --red: #b3261e;
-  --seafoam: #bfe6da;
-  --lavender: #d9cff2;
-  --warm-gold: #f2d58b;
-  --seafoam-deep: #3f806f;
-  --lavender-deep: #64538b;
-  --gold-deep: #806526;
-  --shadow: 0 12px 34px rgb(27 37 89 / 7%);
+  --soft-blue: #2a45b012;
+  --shadow: 0 10px 28px rgb(27 37 89 / 6%);
+  --shadow-hover: 0 14px 32px rgb(27 37 89 / 10%);
+  --radius-card: 8px;
 }
 * {
   box-sizing: border-box;
@@ -71,7 +67,7 @@ button:disabled {
   top: 0;
   z-index: 30;
   border-bottom: 1px solid rgb(220 229 250 / 80%);
-  background: rgb(255 255 255 / 91%);
+  background: rgb(253 254 255 / 91%);
   backdrop-filter: blur(16px);
 }
 .nav-wrap {
@@ -109,7 +105,7 @@ button:disabled {
   place-items: center;
   width: 39px;
   height: 39px;
-  border-radius: 13px 13px 13px 4px;
+  border-radius: 8px;
   background: var(--blue);
   color: white;
   font-size: 19px;
@@ -124,9 +120,9 @@ nav {
 .nav-login {
   padding: 10px 13px;
   border: 0;
-  border-radius: 9px;
+  border-radius: 8px;
   background: transparent;
-  color: #52617d;
+  color: var(--muted);
   cursor: pointer;
 }
 .topbar nav a:not(.nav-cta):hover,
@@ -141,7 +137,7 @@ nav {
   justify-content: center;
   padding: 10px 16px;
   border: 1px solid var(--blue);
-  border-radius: 9px;
+  border-radius: 8px;
   background: var(--blue);
   color: white;
   font-weight: 700;
@@ -154,8 +150,8 @@ nav {
   display: none;
   padding: 7px 11px;
   border: 1px solid var(--line);
-  border-radius: 9px;
-  background: white;
+  border-radius: 8px;
+  background: var(--white);
   color: var(--ink);
   font-size: 21px;
 }
@@ -191,9 +187,19 @@ main {
 .search-panel,
 .route-chip {
   border: 1px solid var(--line);
-  border-radius: 16px;
-  background: white;
+  border-radius: var(--radius-card);
+  background: var(--white);
   box-shadow: var(--shadow);
+  transition:
+    border-color 0.18s ease,
+    box-shadow 0.18s ease,
+    transform 0.18s ease;
+}
+.flight-card:hover,
+.route-chip:hover {
+  border-color: var(--sky);
+  box-shadow: var(--shadow-hover);
+  transform: translateY(-2px);
 }
 .panel {
   padding: 23px;
@@ -206,7 +212,7 @@ main {
   min-height: 44px;
   padding: 10px 16px;
   border: 0;
-  border-radius: 9px;
+  border-radius: 8px;
   font-weight: 700;
   cursor: pointer;
   transition:
@@ -220,9 +226,19 @@ main {
   background: var(--blue);
   color: white;
 }
+.btn-primary,
+.btn-light,
+.nav-cta {
+  border-radius: 8px;
+  transition:
+    background-color 0.18s ease,
+    border-color 0.18s ease,
+    box-shadow 0.18s ease,
+    transform 0.18s ease;
+}
 .btn-light {
   border: 1px solid var(--line);
-  background: white;
+  background: var(--white);
   color: var(--blue);
 }
 .btn-light:hover {
@@ -233,7 +249,7 @@ main {
   display: grid;
   gap: 7px;
   min-width: 0;
-  color: #4d5d7c;
+  color: var(--muted);
   font-size: 0.82rem;
   font-weight: 650;
 }
@@ -245,9 +261,9 @@ textarea {
   min-width: 0;
   min-height: 45px;
   padding: 9px 12px;
-  border: 1px solid #cbd7ef;
-  border-radius: 9px;
-  background: #fff;
+  border: 1px solid var(--sky);
+  border-radius: 8px;
+  background: var(--white);
   color: var(--ink);
 }
 .field input:focus,
@@ -268,9 +284,9 @@ textarea:focus {
 }
 .notice {
   padding: 12px 15px;
-  border: 1px solid #c7e3d2;
-  border-radius: 10px;
-  background: #edf7f0;
+  border: 1px solid var(--green);
+  border-radius: 8px;
+  background: var(--white);
   color: var(--green);
 }
 .two-col {
@@ -280,9 +296,9 @@ textarea:focus {
   align-items: start;
 }
 .auth-card {
-  max-width: 470px;
+  max-width: 500px;
   margin: 56px auto;
-  padding: 34px;
+  padding: clamp(24px, 5vw, 38px);
 }
 .auth-card h1 {
   margin-bottom: 6px;
@@ -302,7 +318,7 @@ textarea:focus {
   margin-top: 54px;
   padding: 27px 0;
   border-top: 1px solid var(--line);
-  background: #fff;
+  background: var(--white);
 }
 .footer-inner {
   display: flex;
@@ -338,8 +354,8 @@ textarea:focus {
 }
 .admin-nav a {
   padding: 10px 12px;
-  border-radius: 9px;
-  color: #586680;
+  border-radius: 8px;
+  color: var(--muted);
   font-size: 0.88rem;
 }
 .admin-nav a:hover,
@@ -375,8 +391,8 @@ td {
   text-align: left;
 }
 th {
-  background: #f0f4fc;
-  color: #52617d;
+  background: var(--mist);
+  color: var(--ink);
   font-size: 0.73rem;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -399,8 +415,8 @@ tr:last-child td {
   bottom: 16px;
   padding: 10px 14px;
   border: 1px solid var(--line);
-  border-radius: 10px;
-  background: white;
+  border-radius: 8px;
+  background: var(--white);
   color: var(--blue);
   box-shadow: var(--shadow);
   pointer-events: none;
@@ -408,6 +424,16 @@ tr:last-child td {
 :focus-visible {
   outline: 3px solid rgb(42 69 176 / 35%);
   outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
 }
 @media (max-width: 850px) {
   .admin-layout {
@@ -443,7 +469,7 @@ tr:last-child td {
     right: 0;
     padding: 13px 16px 17px;
     border-bottom: 1px solid var(--line);
-    background: white;
+    background: var(--white);
     box-shadow: 0 15px 25px rgb(27 37 89 / 8%);
   }
   .topbar nav.shown {

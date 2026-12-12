@@ -21,11 +21,11 @@ const { isLoading } = useLoadingIndicator({ throttle: 200 });
   inset: auto 1rem 1rem auto;
   padding: 0.8rem 1rem;
   border: 1px solid var(--sky);
-  border-radius: 0.75rem;
+  border-radius: 8px;
   background: var(--cloud);
   color: var(--blue);
   font-weight: 600;
-  box-shadow: 0 8px 24px #1b25592b;
+  box-shadow: var(--shadow);
   pointer-events: none;
 }
 </style>

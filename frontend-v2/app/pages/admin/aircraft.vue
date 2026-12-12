@@ -304,8 +304,8 @@ async function remove(plane: any) {
   display: inline-flex;
   padding: 5px 9px;
   border-radius: 999px;
-  background: #e5f5f1;
-  color: #2c6558;
+  background: var(--cloud);
+  color: var(--green);
   font-size: 0.76rem;
 }
 .aircraft-actions .btn {

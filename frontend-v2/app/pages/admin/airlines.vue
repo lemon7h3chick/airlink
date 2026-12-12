@@ -200,8 +200,8 @@ async function remove(airline: any) {
   display: inline-block;
   padding: 5px 9px;
   border-radius: 999px;
-  background: #eee8fb;
-  color: #544278;
+  background: var(--mist);
+  color: var(--ink);
   font-weight: 700;
   font-size: 0.78rem;
 }

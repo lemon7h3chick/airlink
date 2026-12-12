@@ -556,16 +556,21 @@ function signUp() {
   isolation: isolate;
   min-height: 370px;
   overflow: hidden;
-  border: 1px solid #d9e3f5;
-  border-radius: 28px;
-  background: linear-gradient(112deg, #e7efff 0%, #f5f8ff 55%, #fff8de 100%);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: linear-gradient(
+    112deg,
+    var(--mist) 0%,
+    var(--cloud) 58%,
+    var(--white) 100%
+  );
 }
 .home-hero:before,
 .home-hero:after {
   content: "";
   position: absolute;
   z-index: -1;
-  border: 1px solid #8da8ff55;
+  border: 1px solid rgb(141 168 255 / 34%);
   border-radius: 50%;
   pointer-events: none;
 }
@@ -595,7 +600,7 @@ function signUp() {
 .hero-content p:last-child {
   max-width: 390px;
   margin: 0;
-  color: #556482;
+  color: var(--muted);
   font-size: 1.05rem;
 }
 .hero-content .eyebrow {
@@ -610,9 +615,9 @@ function signUp() {
   margin: -55px 24px 0;
   padding: 23px 25px 25px;
   border: 1px solid var(--line);
-  border-radius: 19px;
-  background: #fff;
-  box-shadow: 0 18px 45px #1b25591a;
+  border-radius: 8px;
+  background: var(--white);
+  box-shadow: var(--shadow-hover);
 }
 .search-head {
   display: flex;
@@ -645,14 +650,14 @@ function signUp() {
   min-width: 0;
   min-height: 46px;
   padding: 5px 9px;
-  border: 1px solid #cbd7ef;
-  border-radius: 9px;
-  background: #fff;
+  border: 1px solid var(--sky);
+  border-radius: 8px;
+  background: var(--white);
   color: var(--ink);
   font: inherit;
 }
 :deep(.time-parts select:focus-visible) {
-  outline: 3px solid #8da8ff55;
+  outline: 3px solid rgb(141 168 255 / 35%);
 }
 .time-hint {
   margin: 7px 0 0;
@@ -663,7 +668,7 @@ label {
   display: grid;
   gap: 6px;
   min-width: 0;
-  color: #4d5d7c;
+  color: var(--muted);
   font-size: 0.8rem;
   font-weight: 650;
 }
@@ -673,16 +678,16 @@ input {
   min-width: 0;
   min-height: 45px;
   padding: 8px 11px;
-  border: 1px solid #cbd7ef;
-  border-radius: 9px;
-  background: #fff;
+  border: 1px solid var(--sky);
+  border-radius: 8px;
+  background: var(--white);
   color: var(--ink);
 }
 .swap,
 .search-button {
   min-height: 45px;
   border: 1px solid var(--line);
-  border-radius: 9px;
+  border-radius: 8px;
   cursor: pointer;
 }
 .swap {
@@ -722,8 +727,8 @@ input {
   top: 96px;
   padding: 18px;
   border: 1px solid var(--line);
-  border-radius: 15px;
-  background: #fff;
+  border-radius: 8px;
+  background: var(--white);
 }
 .departure-filter h3 {
   margin: 0 0 14px;
@@ -776,9 +781,9 @@ input {
   margin: 0 0 12px;
   padding: 18px 20px;
   border: 1px solid var(--line);
-  border-radius: 15px;
-  background: white;
-  box-shadow: 0 7px 20px #1b25590a;
+  border-radius: 8px;
+  background: var(--white);
+  box-shadow: var(--shadow);
 }
 .airline {
   display: flex;
@@ -791,7 +796,7 @@ input {
   flex: 0 0 40px;
   width: 40px;
   height: 40px;
-  border-radius: 12px;
+  border-radius: 8px;
   background: var(--cloud);
   color: var(--blue);
   font-size: 1.2rem;
@@ -846,29 +851,29 @@ input {
 .promo-caption {
   display: block;
   margin: -4px 0 5px;
-  color: #26715d;
+  color: var(--green);
   font-size: 0.7rem;
   font-weight: 700;
 }
 .flight-leg .empty {
   padding: 25px;
   border: 1px dashed var(--line);
-  border-radius: 14px;
-  background: #fff;
+  border-radius: 8px;
+  background: var(--white);
 }
 .loading-results {
   display: grid;
   min-height: 112px;
   place-items: center;
   border: 1px solid var(--line);
-  border-radius: 14px;
-  background: #fff;
+  border-radius: 8px;
+  background: var(--white);
   color: var(--blue);
 }
 .sample-notice {
   padding: 11px 14px;
-  border-radius: 10px;
-  background: var(--ivory);
+  border-radius: 8px;
+  background: var(--mist);
   font-size: 0.83rem;
 }
 .booking-gate {
@@ -878,13 +883,13 @@ input {
   width: min(460px, calc(100% - 32px));
   padding: 30px;
   border: 1px solid var(--line);
-  border-radius: 18px;
-  background: white;
+  border-radius: 8px;
+  background: var(--white);
   color: var(--ink);
-  box-shadow: 0 25px 90px #101b3850;
+  box-shadow: 0 25px 90px rgb(27 37 89 / 31%);
 }
 .booking-gate::backdrop {
-  background: #101b3870;
+  background: rgb(27 37 89 / 44%);
   backdrop-filter: blur(3px);
 }
 .gate-close {
@@ -968,7 +973,7 @@ input {
   }
   .home-hero {
     min-height: 310px;
-    border-radius: 20px;
+    border-radius: 8px;
   }
   .hero-content {
     padding: 38px 22px 70px;
@@ -987,7 +992,7 @@ input {
   .search-panel {
     margin: -38px 8px 0;
     padding: 17px;
-    border-radius: 15px;
+    border-radius: 8px;
   }
   .search-fields {
     grid-template-columns: minmax(0, 1fr) 38px minmax(0, 1fr);

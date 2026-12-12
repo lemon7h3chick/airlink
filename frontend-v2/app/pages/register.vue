@@ -7,7 +7,7 @@ const store = useAirlinkStore();
 const route = useRoute();
 const next =
   route.query.next === "/booking/passengers" ? "/booking/passengers" : "/";
-const form = reactive({ fullName: "", email: "", phone: "+63", password: "" });
+const form = reactive({ fullName: "", email: "", phone: "", password: "" });
 const busy = ref(false);
 const error = ref("");
 const success = ref(false);
@@ -16,23 +16,16 @@ let redirectTimer: ReturnType<typeof setTimeout> | undefined;
 
 onBeforeUnmount(() => clearTimeout(redirectTimer));
 
-function phoneCharacters(value: string) {
-  const leadingPlus = value.trimStart().startsWith("+") ? "+" : "";
-  return leadingPlus + value.replace(/[^0-9]/g, "");
-}
-
-function restrictPhone(event: Event) {
+function normalizePhoneEntry(event: Event) {
   const input = event.target as HTMLInputElement;
-  const entered = input.value;
-  const caret = input.selectionStart ?? entered.length;
-  const phone = phoneCharacters(entered);
-
-  if (entered !== phone) {
-    input.value = phone;
-    const nextCaret = phoneCharacters(entered.slice(0, caret)).length;
-    input.setSelectionRange(nextCaret, nextCaret);
+  let digits = input.value.replace(/\D/g, "");
+  if (digits.length === 12 && digits.startsWith("63")) {
+    digits = digits.slice(2);
+  } else if (digits.length === 11 && digits.startsWith("0")) {
+    digits = digits.slice(1);
   }
-  form.phone = phone;
+  form.phone = digits;
+  input.value = digits;
 }
 
 async function submit() {
@@ -43,7 +36,7 @@ async function submit() {
   try {
     const result = await api.request<any>("/auth/register", {
       method: "POST",
-      body: form,
+      body: { ...form, phone: `+63${form.phone}` },
     });
     const payload = JSON.parse(
       atob(
@@ -100,20 +93,24 @@ async function submit() {
         </label>
         <label class="field">
           <span id="registration-phone-label">Phone number</span>
-          <input
-            :value="form.phone"
-            type="tel"
-            inputmode="tel"
-            autocomplete="tel"
-            maxlength="20"
-            pattern="\+?[0-9]+"
-            required
-            aria-labelledby="registration-phone-label"
-            aria-describedby="registration-phone-hint"
-            @input="restrictPhone"
-          />
+          <span class="phone-input">
+            <span class="phone-prefix" aria-hidden="true">+63</span>
+            <input
+              v-model="form.phone"
+              type="tel"
+              inputmode="numeric"
+              autocomplete="tel-national"
+              minlength="10"
+              pattern="[0-9]{10}"
+              placeholder="917 123 4567"
+              required
+              aria-label="Philippine mobile number after +63"
+              aria-describedby="registration-phone-hint"
+              @input="normalizePhoneEntry"
+            />
+          </span>
           <small id="registration-phone-hint" class="muted"
-            >Use a Philippine number, such as +639171234567.</small
+            >Enter the 10 digits after +63, for example 9171234567.</small
           >
         </label>
         <label class="field">
@@ -163,5 +160,37 @@ async function submit() {
 .register-login a {
   color: var(--blue);
   font-weight: 700;
+}
+.phone-input {
+  display: flex;
+  min-height: 45px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--white);
+}
+.phone-input:focus-within {
+  outline: 3px solid rgb(141 168 255 / 28%);
+  border-color: var(--blue);
+}
+.phone-prefix {
+  display: grid;
+  place-items: center;
+  min-width: 58px;
+  padding: 0 12px;
+  border-right: 1px solid var(--line);
+  background: var(--mist);
+  color: var(--ink);
+  font-weight: 700;
+}
+.phone-input input {
+  flex: 1;
+  min-height: 43px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.phone-input input:focus {
+  outline: 0;
 }
 </style>

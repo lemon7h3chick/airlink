@@ -82,7 +82,7 @@ const hasPromo = computed(
 <style scoped>
 .promo-caption {
   display: block;
-  color: #26715d;
+  color: var(--green);
   font-size: 0.75rem;
   font-weight: 700;
   margin: -7px 0 7px;
