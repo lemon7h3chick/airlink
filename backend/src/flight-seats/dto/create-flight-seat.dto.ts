@@ -6,7 +6,10 @@ import {
   IsString,
   MaxLength,
   Min,
+  IsEnum,
 } from 'class-validator';
+
+import { TravelClass } from '../../generated/prisma/enums';
 
 export class CreateFlightSeatDto {
   @IsInt()
@@ -17,6 +20,10 @@ export class CreateFlightSeatDto {
   @IsNotEmpty()
   @MaxLength(4)
   seatNumber!: string;
+
+  @IsOptional()
+  @IsEnum(TravelClass)
+  travelClass?: TravelClass;
 
   @IsOptional()
   @IsBoolean()

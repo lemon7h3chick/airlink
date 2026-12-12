@@ -1,8 +1,12 @@
 import { PrismaService } from '../src/prisma/prisma.service';
 import { airports } from './seed-data/airports';
+import {
+  AircraftCabinLayout,
+  TravelClass,
+} from '../src/generated/prisma/enums';
+import { createSeatLayout } from '../src/flights/seat-layout';
 
 const prisma = new PrismaService();
-const seatLetters = ['A', 'B', 'C'];
 const flightSchedules = [
   {
     flightNumber: 'SB101',
@@ -27,7 +31,7 @@ const flightSchedules = [
   {
     flightNumber: 'SB201',
     airlineCode: 'SB',
-    registration: 'RP-SB001',
+    registration: 'RP-SB002',
     originCode: 'MNL',
     destinationCode: 'DVO',
     departure: '08:30',
@@ -37,7 +41,7 @@ const flightSchedules = [
   {
     flightNumber: 'SB202',
     airlineCode: 'SB',
-    registration: 'RP-SB001',
+    registration: 'RP-SB002',
     originCode: 'DVO',
     destinationCode: 'MNL',
     departure: '12:00',
@@ -86,16 +90,68 @@ const flightSchedules = [
   },
 ];
 
-function manilaDate(day: number, time: string) {
-  return new Date(`2027-01-${String(day).padStart(2, '0')}T${time}:00+08:00`);
+const startDate = '2026-12-12';
+const endDate = '2027-01-31';
+
+function manilaDate(date: string, time: string) {
+  return new Date(`${date}T${time}:00+08:00`);
 }
 
-function seatsForCapacity(capacity: number) {
-  return Array.from({ length: capacity }, (_, index) => {
-    const row = Math.floor(index / seatLetters.length) + 1;
-    const letter = seatLetters[index % seatLetters.length];
-    return `${row}${letter}`;
-  });
+function datesInRange(start: string, end: string) {
+  const dates: string[] = [];
+  const current = new Date(`${start}T00:00:00Z`);
+  const last = new Date(`${end}T00:00:00Z`);
+  while (current <= last) {
+    dates.push(current.toISOString().slice(0, 10));
+    current.setUTCDate(current.getUTCDate() + 1);
+  }
+  return dates;
+}
+
+function promoSeatsForFlight(
+  seats: ReturnType<typeof createSeatLayout>,
+  hasPromo: boolean,
+) {
+  if (!hasPromo) return new Set<string>();
+  const counts = new Map<TravelClass, number>([
+    [
+      TravelClass.ECONOMY,
+      seats.filter((seat) => seat.travelClass === TravelClass.ECONOMY).length,
+    ],
+    [
+      TravelClass.BUSINESS,
+      seats.filter((seat) => seat.travelClass === TravelClass.BUSINESS).length,
+    ],
+    [
+      TravelClass.FIRST,
+      seats.filter((seat) => seat.travelClass === TravelClass.FIRST).length,
+    ],
+  ]);
+  let remaining = 12;
+  const promos = new Set<string>();
+  for (const travelClass of [
+    TravelClass.ECONOMY,
+    TravelClass.BUSINESS,
+    TravelClass.FIRST,
+  ]) {
+    const classSeats = seats.filter((seat) => seat.travelClass === travelClass);
+    if (!classSeats.length) continue;
+    const count = Math.min(
+      classSeats.length,
+      Math.round(12 * (counts.get(travelClass)! / seats.length)),
+    );
+    const chosen = Math.min(remaining, Math.max(0, count));
+    classSeats.slice(0, chosen).forEach((seat) => promos.add(seat.seatNumber));
+    remaining -= chosen;
+  }
+  for (const seat of seats) {
+    if (!remaining) break;
+    if (!promos.has(seat.seatNumber)) {
+      promos.add(seat.seatNumber);
+      remaining -= 1;
+    }
+  }
+  return promos;
 }
 
 async function main() {
@@ -128,15 +184,24 @@ async function main() {
   const aircraft = [
     {
       registration: 'RP-SB001',
-      model: 'SB Demo 18',
-      seatCapacity: 18,
+      model: 'SB Demo 120 Economy',
+      seatCapacity: 120,
+      cabinLayout: AircraftCabinLayout.ECONOMY_ONLY,
       airlineCode: 'SB',
     },
     {
       registration: 'RP-IW001',
-      model: 'IW Demo 18',
-      seatCapacity: 18,
+      model: 'IW Demo 120 Economy Business',
+      seatCapacity: 120,
+      cabinLayout: AircraftCabinLayout.ECONOMY_BUSINESS,
       airlineCode: 'IW',
+    },
+    {
+      registration: 'RP-SB002',
+      model: 'SB Demo 120 Full Cabin',
+      seatCapacity: 120,
+      cabinLayout: AircraftCabinLayout.ALL_CLASSES,
+      airlineCode: 'SB',
     },
   ];
   const aircraftByRegistration = new Map<string, number>();
@@ -150,12 +215,14 @@ async function main() {
       update: {
         model: plane.model,
         seatCapacity: plane.seatCapacity,
+        cabinLayout: plane.cabinLayout,
         airlineId,
       },
       create: {
         registration: plane.registration,
         model: plane.model,
         seatCapacity: plane.seatCapacity,
+        cabinLayout: plane.cabinLayout,
         airlineId,
       },
       select: { id: true, registration: true },
@@ -165,8 +232,18 @@ async function main() {
 
   let createdFlights = 0;
   let createdSeats = 0;
-  for (let day = 1; day <= 31; day += 1) {
-    for (const schedule of flightSchedules) {
+  const dates = datesInRange(startDate, endDate);
+  for (const [scheduleIndex, schedule] of flightSchedules.entries()) {
+    const planeConfig = aircraft.find(
+      (plane) => plane.registration === schedule.registration,
+    );
+    if (!planeConfig)
+      throw new Error(`Missing aircraft ${schedule.registration}`);
+    const seatLayout = createSeatLayout(
+      planeConfig.seatCapacity,
+      planeConfig.cabinLayout,
+    );
+    for (const date of dates) {
       const airlineId = airlineByCode.get(schedule.airlineCode);
       const aircraftId = aircraftByRegistration.get(schedule.registration);
       const originId = airportByCode.get(schedule.originCode);
@@ -180,42 +257,84 @@ async function main() {
         throw new Error(`Missing seed reference for ${schedule.flightNumber}`);
       }
 
-      const departureAt = manilaDate(day, schedule.departure);
-      const arrivalAt = manilaDate(day, schedule.arrival);
+      const departureAt = manilaDate(date, schedule.departure);
+      const arrivalAt = manilaDate(date, schedule.arrival);
+      const basePrice =
+        schedule.basePrice +
+        ((new Date(`${date}T00:00:00Z`).getUTCDate() - 1) % 5) * 100;
       let flight = await prisma.flight.findFirst({
         where: { flightNumber: schedule.flightNumber, departureAt },
         select: { id: true },
       });
+      const flightData = {
+        flightNumber: schedule.flightNumber,
+        departureAt,
+        arrivalAt,
+        basePrice,
+        airlineId,
+        aircraftId,
+        originId,
+        destId,
+      };
       if (!flight) {
         flight = await prisma.flight.create({
-          data: {
-            flightNumber: schedule.flightNumber,
-            departureAt,
-            arrivalAt,
-            basePrice: schedule.basePrice + ((day - 1) % 5) * 100,
-            airlineId,
-            aircraftId,
-            originId,
-            destId,
-          },
+          data: flightData,
           select: { id: true },
         });
         createdFlights += 1;
+      } else {
+        await prisma.flight.update({
+          where: { id: flight.id },
+          data: flightData,
+        });
       }
 
+      const hasPromo = scheduleIndex % 2 === 0;
+      const promoSeatNumbers = promoSeatsForFlight(seatLayout, hasPromo);
       const result = await prisma.flightSeat.createMany({
-        data: seatsForCapacity(18).map((seatNumber) => ({
+        data: seatLayout.map((seat) => ({
           flightId: flight.id,
-          seatNumber,
+          seatNumber: seat.seatNumber,
+          travelClass: seat.travelClass,
+          isPromo: promoSeatNumbers.has(seat.seatNumber),
         })),
         skipDuplicates: true,
       });
       createdSeats += result.count;
+      for (const travelClass of [
+        TravelClass.ECONOMY,
+        TravelClass.BUSINESS,
+        TravelClass.FIRST,
+      ]) {
+        const classSeatNumbers = seatLayout
+          .filter((seat) => seat.travelClass === travelClass)
+          .map((seat) => seat.seatNumber);
+        if (classSeatNumbers.length)
+          await prisma.flightSeat.updateMany({
+            where: {
+              flightId: flight.id,
+              seatNumber: { in: classSeatNumbers },
+            },
+            data: { travelClass },
+          });
+      }
+      await prisma.flightSeat.updateMany({
+        where: { flightId: flight.id },
+        data: { isPromo: false },
+      });
+      if (promoSeatNumbers.size)
+        await prisma.flightSeat.updateMany({
+          where: {
+            flightId: flight.id,
+            seatNumber: { in: [...promoSeatNumbers] },
+          },
+          data: { isPromo: true },
+        });
     }
   }
 
   console.log(
-    `January 2027 seed complete: ${createdFlights} flights created, ${createdSeats} seats created across 8 daily flights.`,
+    `Seed complete (${startDate} through ${endDate}): ${createdFlights} flights created and ${createdSeats} seats created across ${flightSchedules.length} daily flights.`,
   );
 }
 

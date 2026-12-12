@@ -1,6 +1,10 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { Prisma } from '../generated/prisma/client';
-import { FlightStatus } from '../generated/prisma/enums';
+import {
+  AircraftCabinLayout,
+  FlightStatus,
+  TravelClass,
+} from '../generated/prisma/enums';
 import { PrismaService } from '../prisma/prisma.service';
 import { FlightsService } from './flights.service';
 import { CreateFlightDto } from './dto/create-flight.dto';
@@ -8,11 +12,18 @@ import { UpdateFlightDto } from './dto/update-flight.dto';
 
 describe('FlightsService', () => {
   const findMany = jest.fn();
-  const create = jest.fn();
+  const findAircraft = jest.fn();
+  const createFlight = jest.fn();
+  const createSeats = jest.fn();
+  const tx = {
+    flight: { create: createFlight },
+    flightSeat: { createMany: createSeats },
+  };
   const update = jest.fn();
   const deleteFlight = jest.fn();
   const prisma = {
-    flight: { findMany, create, update, delete: deleteFlight },
+    flight: { findMany, update, delete: deleteFlight },
+    aircraft: { findUnique: findAircraft },
     $transaction: jest.fn(),
   } as unknown as PrismaService;
   let service: FlightsService;
@@ -38,27 +49,55 @@ describe('FlightsService', () => {
 
   beforeEach(() => {
     findMany.mockReset();
-    create.mockReset();
+    findAircraft
+      .mockReset()
+      .mockResolvedValue({
+        seatCapacity: 120,
+        cabinLayout: AircraftCabinLayout.ECONOMY_ONLY,
+      });
+    createFlight.mockReset().mockResolvedValue(flight);
+    createSeats.mockReset().mockResolvedValue({ count: 120 });
     update.mockReset();
     deleteFlight.mockReset();
-    (prisma.$transaction as jest.Mock).mockReset();
+    (prisma.$transaction as jest.Mock)
+      .mockReset()
+      .mockImplementation((callback: (value: typeof tx) => unknown) =>
+        callback(tx),
+      );
     service = new FlightsService(prisma);
   });
 
   it('returns the flight list from Prisma', async () => {
     findMany.mockResolvedValue([
-      { ...flight, flightSeats: [{ id: 1 }, { id: 2 }] },
+      {
+        ...flight,
+        flightSeats: [
+          { id: 1, travelClass: TravelClass.ECONOMY, isPromo: false },
+          { id: 2, travelClass: TravelClass.ECONOMY, isPromo: false },
+        ],
+      },
     ]);
 
     await expect(service.findAll()).resolves.toEqual([
-      { ...flight, seatsAvailable: 2 },
+      {
+        ...flight,
+        availableSeatsByClass: { ECONOMY: 2, BUSINESS: 0, FIRST: 0 },
+        lowestFare: 5499.5,
+        seatsAvailable: 2,
+      },
     ]);
     expect(findMany).toHaveBeenCalledTimes(1);
   });
 
   it('filters by airport codes and Manila departure date, and applies passenger seat counts', async () => {
     findMany.mockResolvedValue([
-      { ...flight, flightSeats: [{ id: 1 }, { id: 2 }] },
+      {
+        ...flight,
+        flightSeats: [
+          { id: 1, travelClass: TravelClass.ECONOMY, isPromo: false },
+          { id: 2, travelClass: TravelClass.ECONOMY, isPromo: false },
+        ],
+      },
       { ...flight, id: 2, flightSeats: [{ id: 3 }] },
     ]);
     const result = await service.findAll({
@@ -67,7 +106,14 @@ describe('FlightsService', () => {
       date: '2027-01-15',
       passengers: 2,
     });
-    expect(result).toEqual([{ ...flight, seatsAvailable: 2 }]);
+    expect(result).toEqual([
+      {
+        ...flight,
+        availableSeatsByClass: { ECONOMY: 2, BUSINESS: 0, FIRST: 0 },
+        lowestFare: 5499.5,
+        seatsAvailable: 2,
+      },
+    ]);
     expect(findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: {
@@ -93,14 +139,26 @@ describe('FlightsService', () => {
       arrivalAt: new Date('2027-01-15T04:00:00.000Z'),
       basePrice: 5499.5,
     };
-    create.mockResolvedValue(flight);
-
     await expect(service.create(data)).resolves.toBe(flight);
-    expect(create).toHaveBeenCalledWith({ data });
+    expect(findAircraft).toHaveBeenCalledWith({
+      where: { id: 1 },
+      select: { seatCapacity: true, cabinLayout: true },
+    });
+    expect(createFlight).toHaveBeenCalledWith({ data });
+    expect(createSeats).toHaveBeenCalledWith({
+      data: expect.arrayContaining([
+        expect.objectContaining({
+          flightId: 1,
+          seatNumber: '1A',
+          travelClass: TravelClass.ECONOMY,
+        }),
+      ]),
+    });
+    expect(createSeats.mock.calls[0][0].data).toHaveLength(120);
   });
 
   it('maps an invalid airline, aircraft, or airport reference to a bad request', async () => {
-    create.mockRejectedValue(knownError('P2003'));
+    createFlight.mockRejectedValue(knownError('P2003'));
 
     await expect(
       service.create({

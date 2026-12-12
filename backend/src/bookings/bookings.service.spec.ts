@@ -20,7 +20,11 @@ describe('BookingsService', () => {
       update: jest.fn(),
     },
     passenger: { create: jest.fn() },
-    flightSeat: { updateMany: jest.fn(), findUnique: jest.fn() },
+    flightSeat: {
+      updateMany: jest.fn(),
+      findUnique: jest.fn(),
+      findMany: jest.fn(),
+    },
     ticket: { create: jest.fn(), findMany: jest.fn(), updateMany: jest.fn() },
     payment: { create: jest.fn(), update: jest.fn() },
   };
@@ -56,6 +60,9 @@ describe('BookingsService', () => {
     tx.passenger.create.mockResolvedValue({ id: 11 });
     tx.flightSeat.updateMany.mockResolvedValue({ count: 1 });
     tx.flightSeat.findUnique.mockResolvedValue({ id: 48, seatNumber: '12A' });
+    tx.flightSeat.findMany.mockResolvedValue([
+      { id: 48, seatNumber: '12A', isPromo: false, travelClass: 'ECONOMY' },
+    ]);
     tx.ticket.create.mockResolvedValue({ id: 20 });
     tx.booking.findUniqueOrThrow.mockResolvedValue(booking);
     tx.booking.findUnique.mockResolvedValue(booking);
@@ -107,6 +114,34 @@ describe('BookingsService', () => {
     });
     expect(transaction).toHaveBeenCalledWith(expect.any(Function), {
       isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+    });
+  });
+
+  it('calculates a promoted Business fare from the selected seat on the server', async () => {
+    tx.flightSeat.findMany.mockResolvedValueOnce([
+      { id: 48, seatNumber: '12A', isPromo: true, travelClass: 'BUSINESS' },
+    ]);
+    await service.create(42, {
+      flightId: 7,
+      passengers: [
+        {
+          firstName: 'Alex',
+          lastName: 'Reyes',
+          dateOfBirth: new Date('2004-03-21'),
+          seatId: 48,
+        },
+      ],
+    });
+    expect(tx.booking.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        totalAmount: new Prisma.Decimal('4498.2'),
+      }),
+    });
+    expect(tx.ticket.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        travelClass: 'BUSINESS',
+        fare: new Prisma.Decimal('4498.2'),
+      }),
     });
   });
 

@@ -35,9 +35,9 @@ enum IdType {
 }
 
 enum PaymentMethod {
-  CARD   @map("card")
+  CARD    @map("card")
   EWALLET @map("ewallet")
-  BANK   @map("bank")
+  BANK    @map("bank")
 }
 
 enum PaymentStatus {
@@ -51,6 +51,12 @@ enum TravelClass {
   ECONOMY  @map("economy")
   BUSINESS @map("business")
   FIRST    @map("first")
+}
+
+enum AircraftCabinLayout {
+  ECONOMY_ONLY     @map("economy_only")
+  ECONOMY_BUSINESS @map("economy_business")
+  ALL_CLASSES      @map("all_classes")
 }
 
 enum FlightStatus {
@@ -172,10 +178,11 @@ model Airline {
 }
 
 model Aircraft {
-  id           Int    @id @default(autoincrement())
-  model        String @db.VarChar(100)
-  seatCapacity Int    @map("seat_capacity")
-  registration String @unique @db.VarChar(20)
+  id           Int                 @id @default(autoincrement())
+  model        String              @db.VarChar(100)
+  seatCapacity Int                 @map("seat_capacity")
+  cabinLayout  AircraftCabinLayout @default(ECONOMY_ONLY) @map("cabin_layout")
+  registration String              @unique @db.VarChar(20)
 
   airlineId Int     @map("airline_id")
   airline   Airline @relation(fields: [airlineId], references: [id])
@@ -212,10 +219,11 @@ model Flight {
 }
 
 model FlightSeat {
-  id          Int     @id @default(autoincrement())
-  seatNumber  String  @map("seat_number") @db.VarChar(4)
-  isPromo     Boolean @default(false) @map("is_promo")
-  isAvailable Boolean @default(true) @map("is_available")
+  id          Int         @id @default(autoincrement())
+  seatNumber  String      @map("seat_number") @db.VarChar(4)
+  travelClass TravelClass @default(ECONOMY) @map("travel_class")
+  isPromo     Boolean     @default(false) @map("is_promo")
+  isAvailable Boolean     @default(true) @map("is_available")
 
   flightId Int    @map("flight_id")
   flight   Flight @relation(fields: [flightId], references: [id])

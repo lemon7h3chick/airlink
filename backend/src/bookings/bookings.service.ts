@@ -11,6 +11,7 @@ import {
   PaymentStatus,
   TravelClass,
 } from '../generated/prisma/enums';
+import { classFare } from '../flights/seat-layout';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateBookingDto } from './dto/create-booking.dto';
 import { CreatePaymentDto } from './dto/create-payment.dto';
@@ -109,17 +110,42 @@ export class BookingsService {
           if (flight.status === 'CANCELLED')
             throw new ConflictException('This flight is cancelled');
 
-          const fares = dto.passengers.map((p) =>
-            p.isLapInfant ? 0 : flight.basePrice.mul(100).toNumber(),
+          const selectedSeats = seatIds.length
+            ? await tx.flightSeat.findMany({
+                where: {
+                  id: { in: seatIds },
+                  flightId: dto.flightId,
+                  isAvailable: true,
+                },
+              })
+            : [];
+          if (selectedSeats.length !== seatIds.length)
+            throw new ConflictException(
+              'One or more selected seats are unavailable',
+            );
+          const seatById = new Map(
+            selectedSeats.map((seat) => [seat.id, seat]),
           );
-          const totalCents = fares.reduce((sum, fare) => sum + fare, 0);
+          const fares = dto.passengers.map((passenger) => {
+            if (passenger.isLapInfant) return new Prisma.Decimal(0);
+            const seat = passenger.seatId
+              ? seatById.get(passenger.seatId)
+              : undefined;
+            if (!seat)
+              throw new ConflictException('A traveler seat is unavailable');
+            return classFare(flight.basePrice, seat.travelClass, seat.isPromo);
+          });
+          const totalAmount = fares.reduce(
+            (sum, fare) => sum.add(fare),
+            new Prisma.Decimal(0),
+          );
           const booking = await tx.booking.create({
             data: {
               userId,
               bookingRef: `AL${Array.from(randomBytes(4).subarray(0, 4), (byte) => '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ'[byte % 36]).join('')}`,
               status: BookingStatus.PENDING,
               expiresAt: new Date(Date.now() + 15 * 60 * 1000),
-              totalAmount: new Prisma.Decimal(totalCents).div(100),
+              totalAmount,
             },
           });
 
@@ -158,9 +184,7 @@ export class BookingsService {
           for (let index = 0; index < passengers.length; index += 1) {
             const passenger = dto.passengers[index];
             const seat = passenger.seatId
-              ? await tx.flightSeat.findUnique({
-                  where: { id: passenger.seatId },
-                })
+              ? (seatById.get(passenger.seatId) ?? null)
               : null;
             const ticket = await tx.ticket.create({
               data: {
@@ -169,9 +193,9 @@ export class BookingsService {
                 flightId: flight.id,
                 seatId: passenger.seatId,
                 seatNumber: seat?.seatNumber,
-                travelClass: passenger.travelClass ?? TravelClass.ECONOMY,
+                travelClass: seat?.travelClass ?? TravelClass.ECONOMY,
                 isLapInfant: passenger.isLapInfant ?? false,
-                fare: new Prisma.Decimal(fares[index]).div(100),
+                fare: fares[index],
               },
             });
             tickets.push({

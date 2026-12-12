@@ -2,10 +2,9 @@ import { Transform, Type } from 'class-transformer';
 import {
   ArrayMinSize,
   IsBoolean,
+  IsEnum,
   IsArray,
   IsDate,
-  IsEnum,
-  Equals,
   IsInt,
   IsNotEmpty,
   IsOptional,
@@ -14,7 +13,7 @@ import {
   Min,
   ValidateNested,
 } from 'class-validator';
-import { IdType, TravelClass } from '../../generated/prisma/enums';
+import { IdType } from '../../generated/prisma/enums';
 
 export class CreateBookingPassengerDto {
   @IsString()
@@ -42,16 +41,6 @@ export class CreateBookingPassengerDto {
   @IsString()
   @MaxLength(50)
   idNumber?: string;
-
-  @IsOptional()
-  @Transform(({ value }) =>
-    typeof value === 'string' ? value.toUpperCase() : value,
-  )
-  @IsEnum(TravelClass)
-  @Equals(TravelClass.ECONOMY, {
-    message: 'Only Economy fares are configured for this flight',
-  })
-  travelClass?: TravelClass;
 
   @IsOptional()
   @IsBoolean()
