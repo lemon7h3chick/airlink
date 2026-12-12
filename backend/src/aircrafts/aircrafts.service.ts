@@ -28,7 +28,7 @@ export class AircraftsService {
           );
         if (error.code === 'P2003')
           throw new BadRequestException(
-            `Airline with ID "${data.airlineId} does not exist"`,
+            `Airline with ID "${data.airlineId}" does not exist`,
           );
       }
 
@@ -59,7 +59,7 @@ export class AircraftsService {
           );
         if (error.code === 'P2003')
           throw new BadRequestException(
-            `Airline with ID "${data.airlineId} does not exist"`,
+            `Airline with ID "${data.airlineId}" does not exist`,
           );
       }
 
