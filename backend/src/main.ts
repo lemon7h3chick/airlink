@@ -10,10 +10,7 @@ function validateEnvironment() {
   const jwtSecret = process.env.JWT_SECRET;
   if (!jwtSecret) throw new Error('JWT_SECRET must be configured');
 
-  if (
-    process.env.NODE_ENV === 'production' &&
-    jwtSecret.length < 32
-  ) {
+  if (process.env.NODE_ENV === 'production' && jwtSecret.length < 32) {
     throw new Error('JWT_SECRET must be at least 32 characters in production');
   }
 
@@ -26,9 +23,7 @@ async function bootstrap() {
   validateEnvironment();
   const app = await NestFactory.create(AppModule);
   app.setGlobalPrefix('api');
-  const corsOrigins = (
-    process.env.CORS_ORIGINS ?? 'http://localhost:3000'
-  )
+  const corsOrigins = (process.env.CORS_ORIGINS ?? 'http://localhost:3001')
     .split(',')
     .map((origin) => origin.trim())
     .filter(Boolean);
