@@ -1,32 +1,83 @@
-# AirLink frontend v2
+# AirLink Frontend V2
 
-A standalone Nuxt 4 app for the AirLink passenger and admin flows. It lives beside the partner frontend in `frontend/`; it does not replace or modify that app.
+The current AirLink passenger and admin web app, built with Nuxt 4, Vue 3, and Pinia.
+It sits beside the original partner frontend in `frontend/`; this directory contains
+the app currently deployed with the backend.
+
+## Requirements
+
+- Node.js 20.19 or newer
+- npm
+- The AirLink backend for live search, registration, bookings, and admin data
 
 ## Run locally
 
-Requirements: Node.js 20.19+ and npm. Start the NestJS API from `backend/` on port 3000, then run:
+Start the backend first on port `3000` (see [backend/README.md](../backend/README.md)),
+then run:
 
-```sh
+```bash
 cd frontend-v2
+cp .env.example .env
 npm install
 npm run dev
 ```
 
-Open [http://localhost:3002](http://localhost:3002). In development, requests to `/api` are proxied to `http://localhost:3000`. To point the app at another API, set `NUXT_PUBLIC_API_BASE` (see `.env.example`).
+Open <http://localhost:3002>. The example `NUXT_PUBLIC_API_BASE` points directly to
+`http://localhost:3000/api`, so add `http://localhost:3002` to the backend's local
+`CORS_ORIGINS` value. Alternatively, set `NUXT_PUBLIC_API_BASE=/api` to use the Nuxt
+development proxy configured in `nuxt.config.ts`.
 
-## Included flows
+## API configuration
 
-- Public flight search by route, Manila departure date, and passenger count.
-- Departure-time filters for morning, afternoon, and evening.
-- Registration and login that resume the selected flight at passenger details.
-- Passenger details, a numbered cabin map with a center aisle, class and promo seat fares, review, and simulated payment.
-- Passenger trip history and profile.
-- Admin dashboard and CRUD screens for flights, airports, airlines, aircraft cabin layouts, seat inventory, bookings, and users.
+`NUXT_PUBLIC_API_BASE` is the API base URL, including the backend `/api` prefix. For
+example:
 
-The backend calculates seat fares from the selected seat's cabin class and promo status. The frontend does not send or determine the fare. Payments are simulated; the app does not collect real card or bank details.
+```dotenv
+NUXT_PUBLIC_API_BASE=https://your-backend.onrender.com/api
+```
 
-## Build
+This value is public and must not contain credentials. In production, the backend's
+`CORS_ORIGINS` must include the exact frontend origin, such as
+`https://your-frontend.onrender.com`.
 
-```sh
+## Features
+
+- Public flight search by route, Manila departure date, and passenger count, with
+  morning, afternoon, and evening departure-time filters.
+- Registration and login that return travelers to a flight they selected before
+  signing in.
+- Passenger details with age-aware traveler and guardian handling.
+- A numbered 120-seat cabin map with an aisle, available/occupied states, travel classes,
+  promo indicators, and fare information.
+- Booking review, simulated payment, confirmation, trip history, and profile editing.
+- Admin dashboard and management pages for flights, airports, airlines, aircraft,
+  flight seats, bookings, and users.
+
+The backend remains the source of truth for seat availability and fares. The interface
+does not choose the price; the API calculates it from a seat's class and promo status.
+Payment is simulated and no card or bank details are collected.
+
+## Production deployment on Render
+
+Deploy this app as a **Node Web Service** so Nuxt's server output runs in production.
+
+| Setting | Value |
+| --- | --- |
+| Repository | `lemon7h3chick/airlink` |
+| Root Directory | `frontend-v2` |
+| Runtime | Node |
+| Build Command | `npm ci && npm run build` |
+| Start Command | `node .output/server/index.mjs` |
+| `HOST` | `0.0.0.0` |
+| `NUXT_PUBLIC_API_BASE` | `https://<backend-host>/api` |
+
+After the frontend service has a URL, add that URL's origin to `CORS_ORIGINS` on the
+backend service and redeploy the backend. Do not put backend secrets in frontend
+variables or this repository.
+
+## Build locally
+
+```bash
 npm run build
+npm run preview
 ```
