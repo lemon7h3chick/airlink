@@ -28,7 +28,9 @@ const adultPassengers = computed(() =>
       : [],
   ),
 );
-const seatDemand = computed(() => passengers.value.filter(needsSeat).length);
+const seatDemand = computed(
+  () => passengers.value.filter((passenger) => needsSeat(passenger)).length,
+);
 const remainingSeats = computed(() =>
   Math.max(0, seatsAvailable.value - seatDemand.value),
 );

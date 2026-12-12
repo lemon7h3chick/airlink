@@ -34,7 +34,7 @@ export function passengerAge(dateOfBirth: string, today = manilaToday()) {
   return age;
 }
 
-export function needsSeat(passenger: PassengerDraft, today = manilaToday()) {
-  const age = passengerAge(passenger.dateOfBirth, today);
+export function needsSeat(passenger: PassengerDraft) {
+  const age = passengerAge(passenger.dateOfBirth);
   return !(age !== null && age < 2 && passenger.isLapInfant === true);
 }
