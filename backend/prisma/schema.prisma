@@ -22,6 +22,37 @@ enum UserStatus {
   DISABLED @map("disabled")
 }
 
+enum BookingStatus {
+  PENDING   @map("pending")
+  CONFIRMED @map("confirmed")
+  CANCELLED @map("cancelled")
+}
+
+enum IdType {
+  PASSPORT        @map("passport")
+  NATIONAL_ID     @map("national_id")
+  DRIVERS_LICENSE @map("drivers_license")
+}
+
+enum PaymentMethod {
+  CARD   @map("card")
+  EWALLET @map("ewallet")
+  BANK   @map("bank")
+}
+
+enum PaymentStatus {
+  PENDING   @map("pending")
+  COMPLETED @map("completed")
+  FAILED    @map("failed")
+  REFUNDED  @map("refunded")
+}
+
+enum TravelClass {
+  ECONOMY  @map("economy")
+  BUSINESS @map("business")
+  FIRST    @map("first")
+}
+
 enum FlightStatus {
   SCHEDULED @map("scheduled")
   BOARDING  @map("boarding")
@@ -40,7 +71,79 @@ model User {
   role         UserRole   @default(PASSENGER)
   createdAt    DateTime   @default(now()) @map("created_at")
 
+  bookings Booking[]
+
   @@map("users")
+}
+
+model Booking {
+  id          Int           @id @default(autoincrement())
+  bookingRef  String        @unique @map("booking_ref") @db.VarChar(6)
+  status      BookingStatus @default(PENDING)
+  totalAmount Decimal       @map("total_amount") @db.Decimal(10, 2)
+  createdAt   DateTime      @default(now()) @map("created_at")
+  expiresAt   DateTime?     @map("expires_at")
+
+  userId Int  @map("user_id")
+  user   User @relation(fields: [userId], references: [id])
+
+  passengers Passenger[]
+  tickets    Ticket[]
+  payment    Payment?
+
+  @@map("bookings")
+}
+
+model Passenger {
+  id          Int      @id @default(autoincrement())
+  firstName   String   @map("first_name") @db.VarChar(50)
+  lastName    String   @map("last_name") @db.VarChar(50)
+  dateOfBirth DateTime @map("date_of_birth") @db.Date
+  idType      IdType?  @map("id_type")
+  idNumber    String?  @map("id_number") @db.VarChar(50)
+
+  bookingId Int     @map("booking_id")
+  booking   Booking @relation(fields: [bookingId], references: [id])
+
+  tickets Ticket[]
+
+  @@map("passengers")
+}
+
+model Ticket {
+  id          Int         @id @default(autoincrement())
+  travelClass TravelClass @map("travel_class")
+  isLapInfant Boolean     @default(false) @map("is_lap_infant")
+  fare        Decimal     @db.Decimal(10, 2)
+  seatNumber  String?     @map("seat_number") @db.VarChar(4)
+
+  bookingId Int     @map("booking_id")
+  booking   Booking @relation(fields: [bookingId], references: [id])
+
+  passengerId Int       @map("passenger_id")
+  passenger   Passenger @relation(fields: [passengerId], references: [id])
+
+  flightId Int    @map("flight_id")
+  flight   Flight @relation(fields: [flightId], references: [id])
+
+  seatId     Int?        @unique @map("seat_id")
+  flightSeat FlightSeat? @relation(fields: [seatId], references: [id])
+
+  @@unique([passengerId, flightId])
+  @@map("tickets")
+}
+
+model Payment {
+  id        Int           @id @default(autoincrement())
+  method    PaymentMethod
+  amount    Decimal       @db.Decimal(10, 2)
+  status    PaymentStatus @default(PENDING)
+  reference String        @unique @db.VarChar(50)
+  paidAt    DateTime?     @map("paid_at")
+  bookingId Int           @unique @map("booking_id")
+  booking   Booking       @relation(fields: [bookingId], references: [id])
+
+  @@map("payments")
 }
 
 model Airport {
@@ -103,6 +206,7 @@ model Flight {
   destination Airport @relation("FlightDestination", fields: [destId], references: [id])
 
   flightSeats FlightSeat[]
+  tickets     Ticket[]
 
   @@map("flights")
 }
@@ -115,6 +219,8 @@ model FlightSeat {
 
   flightId Int    @map("flight_id")
   flight   Flight @relation(fields: [flightId], references: [id])
+
+  tickets Ticket[]
 
   @@unique([flightId, seatNumber])
   @@map("flight_seats")

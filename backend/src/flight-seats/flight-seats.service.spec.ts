@@ -11,11 +11,20 @@ import { FlightSeatsService } from './flight-seats.service';
 
 describe('FlightSeatsService', () => {
   const findMany = jest.fn();
+  const expiredBookings = jest.fn();
+  const transaction = jest.fn();
+  const tx = {
+    booking: { findMany: expiredBookings, updateMany: jest.fn() },
+    flightSeat: { updateMany: jest.fn() },
+    ticket: { updateMany: jest.fn() },
+  };
   const create = jest.fn();
   const update = jest.fn();
   const deleteSeat = jest.fn();
   const prisma = {
     flightSeat: { findMany, create, update, delete: deleteSeat },
+    booking: { findMany: expiredBookings },
+    $transaction: transaction,
   } as unknown as PrismaService;
   let service: FlightSeatsService;
 
@@ -35,6 +44,14 @@ describe('FlightSeatsService', () => {
 
   beforeEach(() => {
     findMany.mockReset();
+    expiredBookings.mockReset().mockResolvedValue([]);
+    transaction
+      .mockReset()
+      .mockImplementation((callback: (value: typeof tx) => unknown) =>
+        callback(tx),
+      );
+    tx.flightSeat.updateMany.mockReset();
+    tx.ticket.updateMany.mockReset();
     create.mockReset();
     update.mockReset();
     deleteSeat.mockReset();
@@ -46,6 +63,34 @@ describe('FlightSeatsService', () => {
 
     await expect(service.findByFlight(10)).resolves.toEqual([flightSeat]);
     expect(findMany).toHaveBeenCalledWith({ where: { flightId: 10 } });
+    expect(expiredBookings).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          status: 'PENDING',
+          tickets: { some: { flightId: 10 } },
+        }),
+      }),
+    );
+  });
+
+  it('releases seats for expired pending reservations before returning the seat map', async () => {
+    expiredBookings.mockResolvedValue([{ id: 3, tickets: [{ seatId: 9 }] }]);
+    findMany.mockResolvedValue([flightSeat]);
+
+    await service.findByFlight(10);
+
+    expect(tx.flightSeat.updateMany).toHaveBeenCalledWith({
+      where: { id: { in: [9] } },
+      data: { isAvailable: true },
+    });
+    expect(tx.ticket.updateMany).toHaveBeenCalledWith({
+      where: { bookingId: { in: [3] } },
+      data: { seatId: null },
+    });
+    expect(tx.booking.updateMany).toHaveBeenCalledWith({
+      where: { id: { in: [3] } },
+      data: { status: 'CANCELLED', expiresAt: null },
+    });
   });
 
   it('creates a seat with the supplied details', async () => {

@@ -13,7 +13,37 @@ import { UpdateFlightSeatDto } from './dto/update-flight-seat.dto';
 export class FlightSeatsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  findByFlight(flightId: number) {
+  async findByFlight(flightId: number) {
+    await this.prisma.$transaction(async (tx) => {
+      const expired = await tx.booking.findMany({
+        where: {
+          status: 'PENDING',
+          expiresAt: { lte: new Date() },
+          tickets: { some: { flightId } },
+        },
+        select: { id: true, tickets: { select: { seatId: true } } },
+      });
+      const bookingIds = expired.map(({ id }) => id);
+      if (!bookingIds.length) return;
+
+      const seatIds = expired.flatMap(({ tickets }) =>
+        tickets.flatMap(({ seatId }) => (seatId === null ? [] : [seatId])),
+      );
+      if (seatIds.length) {
+        await tx.flightSeat.updateMany({
+          where: { id: { in: seatIds } },
+          data: { isAvailable: true },
+        });
+        await tx.ticket.updateMany({
+          where: { bookingId: { in: bookingIds } },
+          data: { seatId: null },
+        });
+      }
+      await tx.booking.updateMany({
+        where: { id: { in: bookingIds } },
+        data: { status: 'CANCELLED', expiresAt: null },
+      });
+    });
     return this.prisma.flightSeat.findMany({ where: { flightId } });
   }
 

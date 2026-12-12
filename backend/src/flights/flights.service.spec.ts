@@ -13,6 +13,7 @@ describe('FlightsService', () => {
   const deleteFlight = jest.fn();
   const prisma = {
     flight: { findMany, create, update, delete: deleteFlight },
+    $transaction: jest.fn(),
   } as unknown as PrismaService;
   let service: FlightsService;
 
@@ -40,14 +41,45 @@ describe('FlightsService', () => {
     create.mockReset();
     update.mockReset();
     deleteFlight.mockReset();
+    (prisma.$transaction as jest.Mock).mockReset();
     service = new FlightsService(prisma);
   });
 
   it('returns the flight list from Prisma', async () => {
-    findMany.mockResolvedValue([flight]);
+    findMany.mockResolvedValue([
+      { ...flight, flightSeats: [{ id: 1 }, { id: 2 }] },
+    ]);
 
-    await expect(service.findAll()).resolves.toEqual([flight]);
+    await expect(service.findAll()).resolves.toEqual([
+      { ...flight, seatsAvailable: 2 },
+    ]);
     expect(findMany).toHaveBeenCalledTimes(1);
+  });
+
+  it('filters by airport codes and Manila departure date, and applies passenger seat counts', async () => {
+    findMany.mockResolvedValue([
+      { ...flight, flightSeats: [{ id: 1 }, { id: 2 }] },
+      { ...flight, id: 2, flightSeats: [{ id: 3 }] },
+    ]);
+    const result = await service.findAll({
+      origin: 'mnl',
+      destination: 'ceb',
+      date: '2027-01-15',
+      passengers: 2,
+    });
+    expect(result).toEqual([{ ...flight, seatsAvailable: 2 }]);
+    expect(findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          origin: { code: 'MNL' },
+          destination: { code: 'CEB' },
+          departureAt: {
+            gte: new Date('2027-01-14T16:00:00.000Z'),
+            lt: new Date('2027-01-15T16:00:00.000Z'),
+          },
+        },
+      }),
+    );
   });
 
   it('creates a flight with the supplied details', async () => {
@@ -136,5 +168,45 @@ describe('FlightsService', () => {
     deleteFlight.mockRejectedValue(knownError('P2025'));
 
     await expect(service.delete(1)).rejects.toBeInstanceOf(NotFoundException);
+  });
+  it('cancels linked bookings and refunds demo payments with the flight in one transaction', async () => {
+    const tx = {
+      flight: {
+        update: jest
+          .fn()
+          .mockResolvedValue({ ...flight, status: FlightStatus.CANCELLED }),
+      },
+      booking: {
+        findMany: jest.fn().mockResolvedValue([{ id: 8 }]),
+        updateMany: jest.fn(),
+      },
+      ticket: {
+        findMany: jest.fn().mockResolvedValue([{ seatId: 21 }]),
+        updateMany: jest.fn(),
+      },
+      flightSeat: { updateMany: jest.fn() },
+      payment: { updateMany: jest.fn() },
+    };
+    (prisma.$transaction as jest.Mock).mockImplementation(
+      (callback: (value: typeof tx) => unknown) => callback(tx),
+    );
+
+    await service.update(1, { status: FlightStatus.CANCELLED });
+
+    expect(tx.flightSeat.updateMany).toHaveBeenCalledWith({
+      where: { id: { in: [21] } },
+      data: { isAvailable: true },
+    });
+    expect(tx.ticket.updateMany).toHaveBeenCalledWith({
+      where: { bookingId: { in: [8] } },
+      data: { seatId: null },
+    });
+    expect(tx.payment.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({ data: { status: 'REFUNDED' } }),
+    );
+    expect(tx.booking.updateMany).toHaveBeenCalledWith({
+      where: { id: { in: [8] } },
+      data: { status: 'CANCELLED', expiresAt: null },
+    });
   });
 });
