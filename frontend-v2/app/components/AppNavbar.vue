@@ -1,0 +1,45 @@
+<script setup lang="ts">
+import { useAirlinkStore } from "~/stores/airlink";
+const store = useAirlinkStore();
+const open = ref(false);
+onMounted(() => store.hydrate());
+const isAdmin = computed(() =>
+  String(store.user?.role || "")
+    .toLowerCase()
+    .includes("admin"),
+);
+</script>
+<template>
+  <header class="topbar">
+    <div class="nav-wrap">
+      <NuxtLink to="/" class="brand"
+        ><span class="brand-mark">✈</span
+        ><span>air<span>link</span><small>FLY CLOSER</small></span></NuxtLink
+      ><button class="mobile-toggle" @click="open = !open">☰</button>
+      <nav :class="{ shown: open }">
+        <NuxtLink to="/">Find flights</NuxtLink
+        ><NuxtLink to="/my-bookings">My trips</NuxtLink
+        ><NuxtLink v-if="isAdmin" to="/admin">Admin</NuxtLink
+        ><template v-if="store.user"
+          ><NuxtLink to="/profile">{{
+            store.user.fullName || "My profile"
+          }}</NuxtLink
+          ><button
+            class="nav-login"
+            @click="
+              store.logout();
+              navigateTo('/');
+            "
+          >
+            Log out
+          </button></template
+        ><template v-else
+          ><NuxtLink to="/login">Log in</NuxtLink
+          ><NuxtLink to="/register" class="nav-cta"
+            >Create account</NuxtLink
+          ></template
+        >
+      </nav>
+    </div>
+  </header>
+</template>

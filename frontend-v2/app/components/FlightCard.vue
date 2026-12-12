@@ -1,0 +1,90 @@
+<script setup lang="ts">
+const props = defineProps<{ flight: any }>();
+const emit = defineEmits<{ select: [flight: any] }>();
+
+function time(value: string, timezone = "Asia/Manila") {
+  return new Intl.DateTimeFormat("en-PH", {
+    timeZone: timezone,
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).format(new Date(value));
+}
+
+function money(value: string | number) {
+  return new Intl.NumberFormat("en-PH", {
+    style: "currency",
+    currency: "PHP",
+    maximumFractionDigits: 2,
+  }).format(Number(value));
+}
+
+const lowestFare = computed(() =>
+  Number(
+    props.flight.lowestFare ??
+      props.flight.basePrice ??
+      props.flight.price ??
+      0,
+  ),
+);
+const hasPromo = computed(
+  () => lowestFare.value < Number(props.flight.basePrice ?? Infinity),
+);
+</script>
+
+<template>
+  <article class="flight-card">
+    <div class="airline">
+      <span class="airline-logo" aria-hidden="true">✈</span>
+      <div>
+        <b>{{
+          flight.airline?.name || flight.airlineName || "AirLink Airways"
+        }}</b>
+        <small>{{ flight.flightNumber || `AL${flight.id}` }}</small>
+      </div>
+    </div>
+    <div class="route-time">
+      <div>
+        <strong>{{ time(flight.departureAt, flight.origin?.timezone) }}</strong>
+        <b>{{ flight.origin?.code || flight.originCode || "MNL" }}</b>
+        <small>{{
+          flight.origin?.city || flight.origin?.name || "Origin"
+        }}</small>
+      </div>
+      <div class="flight-line">
+        <span>✈</span><i></i><small>Direct flight</small>
+      </div>
+      <div>
+        <strong>{{
+          time(flight.arrivalAt, flight.destination?.timezone)
+        }}</strong>
+        <b>{{ flight.destination?.code || flight.destinationCode || "CEB" }}</b>
+        <small>{{
+          flight.destination?.city || flight.destination?.name || "Destination"
+        }}</small>
+      </div>
+    </div>
+    <div class="flight-price">
+      <small>Starting fare · per traveler</small>
+      <strong>{{ money(lowestFare) }}</strong>
+      <span v-if="hasPromo" class="promo-caption">Promo seats available</span>
+      <button
+        class="btn btn-primary"
+        type="button"
+        @click="emit('select', flight)"
+      >
+        Choose flight
+      </button>
+    </div>
+  </article>
+</template>
+
+<style scoped>
+.promo-caption {
+  display: block;
+  color: #26715d;
+  font-size: 0.75rem;
+  font-weight: 700;
+  margin: -7px 0 7px;
+}
+</style>
