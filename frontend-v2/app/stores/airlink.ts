@@ -7,7 +7,13 @@ type Search = {
   date: string;
   passengers: number;
 };
-type User = { id?: number; fullName?: string; email?: string; role?: string };
+type User = {
+  id?: number;
+  fullName?: string;
+  email?: string;
+  phone?: string;
+  role?: string;
+};
 
 const bookingDraftKey = "airlink_booking_draft";
 

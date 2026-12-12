@@ -69,6 +69,8 @@ describe('Booking routes', () => {
           firstName: 'Alex',
           lastName: 'Reyes',
           dateOfBirth: '2004-03-21',
+          idType: 'PASSPORT',
+          idNumber: 'P12345',
           seatId: 48,
         },
       ],

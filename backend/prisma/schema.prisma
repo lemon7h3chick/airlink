@@ -101,18 +101,22 @@ model Booking {
 }
 
 model Passenger {
-  id          Int      @id @default(autoincrement())
-  firstName   String   @map("first_name") @db.VarChar(50)
-  lastName    String   @map("last_name") @db.VarChar(50)
-  dateOfBirth DateTime @map("date_of_birth") @db.Date
-  idType      IdType?  @map("id_type")
-  idNumber    String?  @map("id_number") @db.VarChar(50)
+  id                     Int         @id @default(autoincrement())
+  firstName              String      @map("first_name") @db.VarChar(50)
+  lastName               String      @map("last_name") @db.VarChar(50)
+  dateOfBirth            DateTime    @map("date_of_birth") @db.Date
+  idType                 IdType?     @map("id_type")
+  idNumber               String?     @map("id_number") @db.VarChar(50)
+  lapGuardianPassengerId Int?        @map("lap_guardian_passenger_id")
+  lapGuardianPassenger   Passenger?  @relation("LapInfantGuardian", fields: [lapGuardianPassengerId], references: [id], onDelete: SetNull)
+  lapInfants             Passenger[] @relation("LapInfantGuardian")
 
   bookingId Int     @map("booking_id")
   booking   Booking @relation(fields: [bookingId], references: [id])
 
   tickets Ticket[]
 
+  @@index([lapGuardianPassengerId])
   @@map("passengers")
 }
 

@@ -51,6 +51,12 @@ export class CreateBookingPassengerDto {
   @IsInt()
   @Min(1)
   seatId?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  lapGuardianPassengerNumber?: number;
 }
 
 export class CreateBookingDto {

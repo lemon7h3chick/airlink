@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useAirlinkStore } from "~/stores/airlink";
+import { needsSeat, passengerAge } from "~/utils/passengerAge";
 import {
   apiError,
   fareLabel,
@@ -14,6 +15,9 @@ const route = useRoute();
 const bookingId =
   typeof route.query.id === "string" ? Number(route.query.id) : 0;
 const booking = ref<Booking>();
+function passengerAgeInYears(value: string) {
+  return passengerAge(value) ?? 0;
+}
 const loading = ref(true);
 const busy = ref(false);
 const error = ref("");
@@ -28,7 +32,9 @@ const hasDraft = computed(
   () =>
     store.selectedFlight &&
     store.passengers.length === store.search.passengers &&
-    store.selectedSeats.length === store.search.passengers,
+    store.passengers.every(
+      (passenger) => !needsSeat(passenger) || Boolean(passenger.seatId),
+    ),
 );
 
 onMounted(async () => {
@@ -64,14 +70,25 @@ async function reserve() {
   busy.value = true;
   error.value = "";
   try {
-    const passengers = store.passengers.map((passenger, index) => ({
+    const passengers = store.passengers.map((passenger) => ({
       firstName: passenger.firstName.trim(),
       lastName: passenger.lastName.trim(),
       dateOfBirth: passenger.dateOfBirth,
       ...(passenger.idType
         ? { idType: passenger.idType, idNumber: passenger.idNumber.trim() }
         : {}),
-      seatId: store.selectedSeats[index]!.id,
+      ...(passenger.seatId ? { seatId: passenger.seatId } : {}),
+      ...(passengerAgeInYears(passenger.dateOfBirth) < 2
+        ? {
+            isLapInfant: Boolean(passenger.isLapInfant),
+            ...(passenger.isLapInfant
+              ? {
+                  lapGuardianPassengerNumber:
+                    passenger.lapGuardianPassengerNumber,
+                }
+              : {}),
+          }
+        : {}),
     }));
     const created = await api.request<Booking>("/bookings", {
       method: "POST",
@@ -142,12 +159,21 @@ async function pay() {
             </p>
             <p v-for="ticket in booking.tickets" :key="ticket.id">
               {{ ticket.passenger.firstName }} {{ ticket.passenger.lastName }} ·
-              Seat {{ ticket.seatNumber || "—"
-              }}<template v-if="ticket.travelClass">
-                · {{ ticket.travelClass.toLowerCase() }}</template
-              ><template v-if="ticket.fare !== undefined">
-                · {{ fareLabel(ticket.fare) }}</template
-              >
+              <template v-if="ticket.isLapInfant">
+                Lap infant on
+                {{ ticket.passenger.lapGuardianPassenger?.firstName }}
+                {{ ticket.passenger.lapGuardianPassenger?.lastName }}’s lap ·
+                {{ fareLabel(ticket.fare ?? 0) }}
+              </template>
+              <template v-else>
+                Seat {{ ticket.seatNumber || "—" }}
+                <template v-if="ticket.travelClass">
+                  · {{ ticket.travelClass.toLowerCase() }}
+                </template>
+                <template v-if="ticket.fare !== undefined">
+                  · {{ fareLabel(ticket.fare) }}
+                </template>
+              </template>
             </p>
           </template>
           <template v-else>
@@ -155,10 +181,43 @@ async function pay() {
               {{ store.selectedFlight?.flightNumber }} · {{ store.search.date }}
             </p>
             <p v-for="(passenger, index) in store.passengers" :key="index">
-              {{ passenger.firstName }} {{ passenger.lastName }} · Seat
-              {{ store.selectedSeats[index]?.seatNumber }} ·
-              {{ store.selectedSeats[index]?.travelClass.toLowerCase() }} ·
-              {{ fareLabel(store.selectedSeats[index]?.fare ?? 0) }}
+              {{ passenger.firstName }} {{ passenger.lastName }} ·
+              <template
+                v-if="
+                  passengerAgeInYears(passenger.dateOfBirth) < 2 &&
+                  passenger.isLapInfant
+                "
+              >
+                Lap infant on
+                {{
+                  store.passengers[
+                    (passenger.lapGuardianPassengerNumber || 1) - 1
+                  ]?.firstName
+                }}’s lap ·
+                {{ fareLabel(0) }}
+              </template>
+              <template v-else>
+                Seat
+                {{
+                  store.selectedSeats.find(
+                    (seat) => seat.id === passenger.seatId,
+                  )?.seatNumber
+                }}
+                ·
+                {{
+                  store.selectedSeats
+                    .find((seat) => seat.id === passenger.seatId)
+                    ?.travelClass.toLowerCase()
+                }}
+                ·
+                {{
+                  fareLabel(
+                    store.selectedSeats.find(
+                      (seat) => seat.id === passenger.seatId,
+                    )?.fare ?? 0,
+                  )
+                }}
+              </template>
             </p>
             <NuxtLink v-if="!busy" to="/booking/seats" class="btn btn-light"
               >Change seats</NuxtLink

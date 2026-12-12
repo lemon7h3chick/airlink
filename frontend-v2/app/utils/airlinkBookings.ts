@@ -12,7 +12,12 @@ export type Booking = {
     seatNumber: string | null;
     travelClass?: "ECONOMY" | "BUSINESS" | "FIRST";
     fare?: number | string;
-    passenger: { firstName: string; lastName: string };
+    isLapInfant?: boolean;
+    passenger: {
+      firstName: string;
+      lastName: string;
+      lapGuardianPassenger?: { firstName: string; lastName: string } | null;
+    };
     flight: { flightNumber: string; departureAt: string };
   }>;
   payment: { method: PaymentMethod; status: string } | null;

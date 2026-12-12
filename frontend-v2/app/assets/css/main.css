@@ -783,3 +783,88 @@ body {
     background: var(--sky) var(--navigation-gradient);
   }
 }
+
+/* AirLink v2: calm, compact surfaces with the original blue identity and cabin accents. */
+:root {
+  --cloud: #f7f9fc;
+  --sky: #dce8fa;
+  --peri: #b7c8f0;
+  --blue: #3153a4;
+  --ink: #1d2b46;
+  --muted: #68768b;
+  --line: #e1e7ef;
+  --white: #fff;
+  --seafoam: #d7eee7;
+  --lavender: #e5def3;
+  --warm-gold: #f3e8c7;
+  --seafoam-deep: #397767;
+}
+body {
+  background: #f7f9fc;
+  color: var(--ink);
+}
+.topbar {
+  background: rgb(255 255 255 / 94%);
+  border-bottom-color: #e8edf3;
+  backdrop-filter: blur(14px);
+}
+.topbar .nav-wrap > nav a.router-link-exact-active:not(.nav-cta),
+.topbar .nav-wrap > nav a:not(.nav-cta):hover,
+.admin-nav a.router-link-active,
+.admin-nav a:hover {
+  color: var(--blue);
+  text-decoration: none;
+  background: #edf2fb;
+}
+.panel,
+.flight-card,
+.search-panel,
+.auth-card,
+.trip-summary,
+.traveler-card,
+.table-wrap {
+  border-color: var(--line);
+  border-radius: 14px;
+  box-shadow: 0 5px 18px rgb(28 47 78 / 4%);
+}
+.btn,
+.nav-cta,
+.nav-login,
+input,
+select,
+textarea {
+  border-radius: 9px;
+}
+.btn-primary {
+  background: #3153a4;
+  box-shadow: none;
+}
+.btn-primary:hover,
+nav a.nav-cta:hover {
+  background: #263f7d;
+}
+.admin-nav a {
+  border-radius: 9px;
+}
+.admin-nav a.router-link-active {
+  font-weight: 650;
+}
+.stat {
+  border-color: var(--line);
+  border-radius: 14px;
+  box-shadow: 0 5px 18px rgb(28 47 78 / 4%);
+}
+th {
+  background: #f3f6fa;
+  color: #52627a;
+}
+:focus-visible {
+  outline-color: #6887cc;
+}
+@media (hover: hover) {
+  main :is(input, select, textarea):enabled:not([readonly]):hover {
+    background-color: #fff;
+    border-color: #9aaed5;
+    box-shadow: none;
+  }
+}

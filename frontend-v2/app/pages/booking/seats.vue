@@ -1,13 +1,19 @@
 <script setup lang="ts">
 import type { FlightSeat } from "~/composables/useFlightSeats";
 import { useAirlinkStore } from "~/stores/airlink";
+import { needsSeat, passengerAge } from "~/utils/passengerAge";
 
 const store = useAirlinkStore();
 const inventory = useFlightSeats();
 const seats = ref<FlightSeat[]>([]);
 const loading = ref(true);
 const error = ref("");
-const partySize = computed(() => store.search.passengers);
+const activePassengerIndex = ref(0);
+const passengersNeedingSeats = computed(() =>
+  store.passengers.flatMap((passenger, index) =>
+    needsSeat(passenger) ? [index] : [],
+  ),
+);
 const availableCount = computed(
   () => seats.value.filter((seat) => seat.isAvailable).length,
 );
@@ -15,10 +21,18 @@ const canContinue = computed(
   () =>
     !loading.value &&
     !error.value &&
-    store.selectedSeats.length === partySize.value,
+    passengersNeedingSeats.value.every((index) =>
+      Boolean(store.passengers[index]?.seatId),
+    ),
+);
+const totalFare = computed(() =>
+  store.selectedSeats.reduce((sum, seat) => sum + Number(seat.fare), 0),
 );
 const classOrder = ["FIRST", "BUSINESS", "ECONOMY"] as const;
 const letters = ["A", "B", "C", "D", "E", "F"];
+const seatById = computed(
+  () => new Map(seats.value.map((seat) => [seat.id, seat])),
+);
 const rows = computed(() => {
   const byNumber = new Map<
     number,
@@ -50,9 +64,6 @@ const sections = computed(() =>
     }))
     .filter((section) => section.rows.length),
 );
-const selectedFare = computed(() =>
-  store.selectedSeats.reduce((sum, seat) => sum + Number(seat.fare), 0),
-);
 
 function classLabel(travelClass: string) {
   return (
@@ -72,6 +83,35 @@ function money(value: number) {
     maximumFractionDigits: 2,
   }).format(value);
 }
+function passengerLabel(index: number) {
+  const passenger = store.passengers[index];
+  return passenger?.firstName?.trim()
+    ? `${passenger.firstName} ${passenger.lastName}`
+    : `Traveler ${index + 1}`;
+}
+function guardianLabel(passenger: any) {
+  const index = Number(passenger.lapGuardianPassengerNumber) - 1;
+  return passengerLabel(index);
+}
+function isLap(passenger: any) {
+  return (
+    passengerAge(passenger.dateOfBirth) !== null &&
+    passengerAge(passenger.dateOfBirth)! < 2 &&
+    passenger.isLapInfant === true
+  );
+}
+function assignedPassengerIndex(seatId: number) {
+  return store.passengers.findIndex((passenger) => passenger.seatId === seatId);
+}
+function syncSelectedSeats() {
+  const ids = store.passengers.flatMap((passenger) =>
+    passenger.seatId ? [passenger.seatId] : [],
+  );
+  store.selectedSeats = ids.flatMap((id) =>
+    seatById.value.has(id) ? [seatById.value.get(id)!] : [],
+  );
+  store.saveBookingDraft();
+}
 
 onMounted(() => {
   store.hydrate();
@@ -81,8 +121,9 @@ onMounted(() => {
       query: { next: "/booking/passengers" },
     });
   if (!store.selectedFlight) return navigateTo("/");
-  if (store.passengers.length !== partySize.value)
+  if (store.passengers.length !== store.search.passengers)
     return navigateTo("/booking/passengers");
+  activePassengerIndex.value = passengersNeedingSeats.value[0] ?? 0;
   return loadSeats();
 });
 
@@ -91,48 +132,58 @@ async function loadSeats() {
   error.value = "";
   try {
     seats.value = await inventory.list(store.selectedFlight.id);
-    const seatById = new Map(seats.value.map((seat) => [seat.id, seat]));
-    store.selectedSeats = store.selectedSeats.flatMap((selected) => {
-      const current = seatById.get(selected.id);
-      return current?.isAvailable ? [current] : [];
-    });
-    store.saveBookingDraft();
+    const available = new Set(
+      seats.value.filter((seat) => seat.isAvailable).map((seat) => seat.id),
+    );
+    store.passengers = store.passengers.map((passenger) => ({
+      ...passenger,
+      ...(!needsSeat(passenger) || !available.has(passenger.seatId)
+        ? { seatId: undefined }
+        : {}),
+    }));
+    syncSelectedSeats();
   } catch {
-    error.value = "Could not load seats for this flight. Try again.";
+    error.value = "Could not load this flight’s cabin. Try again.";
   } finally {
     loading.value = false;
   }
 }
-
+function choosePassenger(index: number) {
+  if (needsSeat(store.passengers[index]!)) activePassengerIndex.value = index;
+}
 function isSelected(seat: FlightSeat) {
-  return store.selectedSeats.some((selected) => selected.id === seat.id);
+  return store.passengers[activePassengerIndex.value]?.seatId === seat.id;
 }
 function toggle(seat: FlightSeat) {
   if (!seat.isAvailable) return;
-  if (isSelected(seat)) {
-    store.selectedSeats = store.selectedSeats.filter(
-      (selected) => selected.id !== seat.id,
+  const otherPassenger = assignedPassengerIndex(seat.id);
+  if (otherPassenger !== -1 && otherPassenger !== activePassengerIndex.value)
+    return;
+  const passenger = store.passengers[activePassengerIndex.value];
+  if (!passenger || !needsSeat(passenger)) return;
+  passenger.seatId = isSelected(seat) ? undefined : seat.id;
+  syncSelectedSeats();
+  if (passenger.seatId) {
+    const next = passengersNeedingSeats.value.find(
+      (index) => !store.passengers[index]?.seatId,
     );
-  } else if (store.selectedSeats.length < partySize.value) {
-    store.selectedSeats = [...store.selectedSeats, seat];
+    if (next !== undefined) activePassengerIndex.value = next;
   }
-  store.saveBookingDraft();
 }
 </script>
 
 <template>
   <div class="container page-wrap seat-page">
-    <div class="eyebrow">Your booking</div>
+    <div class="eyebrow">Seat selection · Step 2 of 3</div>
     <h1 class="page-title">Choose your seats</h1>
     <p class="muted">
       {{ store.selectedFlight?.flightNumber }} ·
       {{ store.selectedFlight?.origin?.code }} to
       {{ store.selectedFlight?.destination?.code }} · {{ store.search.date }}
     </p>
-    <div class="steps">
-      <div class="step">Passengers</div>
-      <div class="step active" aria-current="step">Seats</div>
-      <div class="step">Review &amp; pay</div>
+    <div class="booking-progress" aria-label="Booking progress">
+      <span><i>1</i> Travelers</span><span class="current"><i>2</i> Seats</span
+      ><span><i>3</i> Review</span>
     </div>
 
     <div class="seat-layout">
@@ -140,40 +191,67 @@ function toggle(seat: FlightSeat) {
         <div class="cabin-heading">
           <div>
             <h2 id="seat-heading">Cabin map</h2>
-            <p>Choose {{ partySize }} seat(s). Prices are per traveler.</p>
+            <p>Assign a seat to each traveler who needs one.</p>
           </div>
-          <span class="aircraft-label"
-            >✈
-            {{
-              store.selectedFlight?.aircraft?.model || "AirLink aircraft"
-            }}</span
-          >
+          <span class="aircraft-label">{{
+            store.selectedFlight?.aircraft?.model || "AirLink aircraft"
+          }}</span>
         </div>
-        <div class="seat-legend" aria-label="Seat legend">
-          <span><i class="legend-seat econ"></i> Economy</span>
-          <span><i class="legend-seat business"></i> Business</span>
-          <span><i class="legend-seat first"></i> First</span>
-          <span><i class="legend-seat promo"></i> Promo fare</span>
-          <span><i class="legend-seat occupied"></i> Occupied</span>
+        <div class="seat-legend">
+          <span><i class="legend-seat econ"></i> Economy</span
+          ><span><i class="legend-seat business"></i> Business</span
+          ><span><i class="legend-seat first"></i> First</span
+          ><span><i class="legend-seat promo"></i> Promo</span
+          ><span><i class="legend-seat occupied"></i> Unavailable</span>
         </div>
-
         <p v-if="loading" class="seat-loading">
           <AirplaneLoader label="Loading cabin seats…" />
         </p>
-        <template v-else-if="error">
-          <p class="error" role="alert">{{ error }}</p>
-          <button type="button" class="btn btn-light" @click="loadSeats">
+        <template v-else-if="error"
+          ><p class="error-message" role="alert">{{ error }}</p>
+          <button class="btn btn-light" type="button" @click="loadSeats">
             Try again
-          </button>
-        </template>
-        <p v-else-if="!rows.length">No seats are listed for this flight yet.</p>
+          </button></template
+        >
         <template v-else>
-          <p v-if="availableCount < partySize" class="notice">
-            There are too few available seats for your group.
+          <div
+            class="traveler-selectors"
+            aria-label="Choose which traveler to assign a seat"
+          >
+            <button
+              v-for="(passenger, index) in store.passengers"
+              :key="index"
+              type="button"
+              :class="[
+                'traveler-selector',
+                {
+                  active: activePassengerIndex === index,
+                  complete: isLap(passenger) || passenger.seatId,
+                },
+              ]"
+              :disabled="isLap(passenger)"
+              @click="choosePassenger(index)"
+            >
+              <span class="selector-number">{{ index + 1 }}</span><span
+                ><strong>{{ passengerLabel(index) }}</strong
+                ><small v-if="isLap(passenger)"
+                  >On {{ guardianLabel(passenger) }}’s lap · ₱0</small
+                ><small v-else-if="passenger.seatId"
+                  >Seat {{ seatById.get(passenger.seatId)?.seatNumber }}</small
+                ><small v-else>Choose a seat</small></span
+              >
+            </button>
+          </div>
+          <p
+            v-if="availableCount < passengersNeedingSeats.length"
+            class="notice"
+          >
+            There are not enough available seats for the travelers in this
+            booking.
           </p>
-          <p class="cabin-front">
+          <div class="cabin-front">
             <span></span> FRONT OF AIRCRAFT <span></span>
-          </p>
+          </div>
           <div class="cabin-scroll">
             <div
               class="cabin-map"
@@ -184,30 +262,26 @@ function toggle(seat: FlightSeat) {
               ><span class="letter-heading">A</span
               ><span class="letter-heading">B</span
               ><span class="letter-heading">C</span
-              ><span class="aisle-heading" aria-hidden="true"></span
+              ><span class="aisle-heading"></span
               ><span class="letter-heading">D</span
               ><span class="letter-heading">E</span
               ><span class="letter-heading">F</span>
-              <template v-for="section in sections" :key="section.travelClass">
-                <div
+              <template v-for="section in sections" :key="section.travelClass"
+                ><div
                   class="cabin-section"
                   :class="`section-${section.travelClass.toLowerCase()}`"
                 >
-                  <strong>{{ classLabel(section.travelClass) }}</strong>
-                  <small>{{ section.rows.length * 6 }} seats</small>
+                  <strong>{{ classLabel(section.travelClass) }}</strong
+                  ><small>{{ section.rows.length * 6 }} seats</small>
                 </div>
-                <template v-for="row in section.rows" :key="row.rowNumber">
-                  <span class="row-number">{{ row.rowNumber }}</span>
-                  <template v-for="(letter, index) in letters" :key="letter">
-                    <span
-                      v-if="index === 3"
-                      class="aisle-gap"
-                      aria-hidden="true"
-                    ></span>
-                    <button
+                <template v-for="row in section.rows" :key="row.rowNumber"
+                  ><span class="row-number">{{ row.rowNumber }}</span
+                  ><template
+                    v-for="(letter, letterIndex) in letters"
+                    :key="letter"
+                    ><span v-if="letterIndex === 3" class="aisle-gap"></span
+                    ><button
                       v-if="row.seats.get(letter)"
-                      :key="row.seats.get(letter)!.id"
-                      type="button"
                       :class="[
                         'seat-button',
                         `seat-${section.travelClass.toLowerCase()}`,
@@ -215,80 +289,88 @@ function toggle(seat: FlightSeat) {
                           selected: isSelected(row.seats.get(letter)!),
                           occupied: !row.seats.get(letter)!.isAvailable,
                           'promo-seat': row.seats.get(letter)!.isPromo,
+                          assigned:
+                            assignedPassengerIndex(
+                              row.seats.get(letter)!.id,
+                            ) !== -1 &&
+                            assignedPassengerIndex(
+                              row.seats.get(letter)!.id,
+                            ) !== activePassengerIndex,
                         },
                       ]"
-                      :aria-pressed="isSelected(row.seats.get(letter)!)"
-                      :aria-label="`${row.seats.get(letter)!.seatNumber}, ${classLabel(section.travelClass)}, ${row.seats.get(letter)!.isAvailable ? money(row.seats.get(letter)!.fare) : 'occupied'}${row.seats.get(letter)!.isPromo ? ', promo fare' : ''}`"
-                      :title="`${classLabel(section.travelClass)} · ${money(row.seats.get(letter)!.fare)}${row.seats.get(letter)!.isPromo ? ' · Promo' : ''}`"
                       :disabled="
                         !row.seats.get(letter)!.isAvailable ||
-                        (store.selectedSeats.length >= partySize &&
-                          !isSelected(row.seats.get(letter)!))
+                        (assignedPassengerIndex(row.seats.get(letter)!.id) !==
+                          -1 &&
+                          assignedPassengerIndex(row.seats.get(letter)!.id) !==
+                            activePassengerIndex) ||
+                        !needsSeat(store.passengers[activePassengerIndex]!)
                       "
+                      :aria-pressed="isSelected(row.seats.get(letter)!)"
+                      :aria-label="`${row.seats.get(letter)!.seatNumber}, ${classLabel(section.travelClass)}, ${row.seats.get(letter)!.isAvailable ? money(row.seats.get(letter)!.fare) : 'unavailable'}`"
+                      :title="`${classLabel(section.travelClass)} · ${money(row.seats.get(letter)!.fare)}${row.seats.get(letter)!.isPromo ? ' · Promo' : ''}`"
                       @click="toggle(row.seats.get(letter)!)"
                     >
                       <span class="seat-number">{{
                         row.seats.get(letter)!.isAvailable
                           ? row.seats.get(letter)!.seatNumber
                           : "×"
-                      }}</span>
-                      <span
+                      }}</span
+                      ><span
                         v-if="
                           row.seats.get(letter)!.isPromo &&
                           row.seats.get(letter)!.isAvailable
                         "
                         class="promo-star"
-                        aria-hidden="true"
                         >★</span
-                      >
-                    </button>
-                    <span v-else class="seat-missing" aria-hidden="true"></span>
-                  </template>
-                </template>
-              </template>
+                      ></button
+                    ><span
+                      v-else
+                      class="seat-missing"
+                    ></span></template></template
+              ></template>
             </div>
           </div>
-          <p v-if="availableCount >= partySize" class="muted seat-hint">
-            The center aisle separates the left and right seat groups. Select a
-            seat to see its class and fare.
-          </p>
         </template>
       </section>
 
       <aside class="panel selected-panel">
-        <h3>Your selection</h3>
-        <p v-if="!store.selectedSeats.length" class="muted">
-          Select a seat to see its fare.
-        </p>
-        <ul v-else class="selected-list">
-          <li v-for="seat in store.selectedSeats" :key="seat.id">
+        <h3>Trip selection</h3>
+        <ul class="selection-list">
+          <li v-for="(passenger, index) in store.passengers" :key="index">
             <span
-              ><strong>{{ seat.seatNumber }}</strong
-              ><small
-                >{{ classLabel(seat.travelClass)
-                }}<template v-if="seat.isPromo"> · Promo</template></small
-              ></span
-            >
-            <span class="selected-fare">{{ money(seat.fare) }}</span>
+              ><strong>{{ passengerLabel(index) }}</strong
+              ><small v-if="isLap(passenger)"
+                >Lap infant · {{ guardianLabel(passenger) }}</small
+              ><small v-else-if="passenger.seatId"
+                >Seat {{ seatById.get(passenger.seatId)?.seatNumber }} ·
+                {{
+                  classLabel(
+                    seatById.get(passenger.seatId)?.travelClass || "ECONOMY",
+                  )
+                }}</small
+              ><small v-else>Seat not selected</small></span
+            ><strong v-if="isLap(passenger)" class="lap-fare">₱0</strong
+            ><strong v-else-if="passenger.seatId">{{
+              money(seatById.get(passenger.seatId)?.fare || 0)
+            }}</strong>
           </li>
         </ul>
-        <p class="selection-count">
-          {{ store.selectedSeats.length }} of {{ partySize }} selected
-        </p>
         <div class="selection-total">
-          <span>Selected fare total</span
-          ><strong>{{ money(selectedFare) }}</strong>
+          <span>Seat fares</span><strong>{{ money(totalFare) }}</strong>
         </div>
+        <p v-if="store.passengers.some(isLap)" class="lap-note">
+          Lap infants travel free. Seated infants pay their selected seat fare.
+        </p>
         <button
-          type="button"
           class="btn btn-primary continue-seat"
+          type="button"
           :disabled="!canContinue"
           @click="navigateTo('/booking/summary')"
         >
-          Continue to review
-        </button>
-        <NuxtLink to="/booking/passengers" class="change-passengers"
-          >Back to passenger details</NuxtLink
+          Review booking</button
+        ><NuxtLink to="/booking/passengers" class="change-passengers"
+          >Back to travelers</NuxtLink
         >
       </aside>
     </div>
@@ -297,11 +379,45 @@ function toggle(seat: FlightSeat) {
 
 <style scoped>
 .seat-page {
-  --seat-ink: #1b2559;
+  max-width: 1200px;
+}
+.booking-progress {
+  display: flex;
+  max-width: 640px;
+  margin: 28px 0;
+  color: #8b94ac;
+  border-bottom: 1px solid var(--line);
+}
+.booking-progress span {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-right: 28px;
+  padding: 0 24px 14px 0;
+  font-size: 0.87rem;
+  font-weight: 600;
+}
+.booking-progress .current {
+  color: var(--ink);
+  border-bottom: 2px solid var(--blue);
+}
+.booking-progress i {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #eff2f8;
+  font-style: normal;
+  font-size: 0.75rem;
+}
+.booking-progress .current i {
+  color: white;
+  background: var(--blue);
 }
 .seat-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1.7fr) minmax(250px, 0.8fr);
+  grid-template-columns: minmax(0, 1.7fr) minmax(260px, 0.8fr);
   gap: 20px;
   align-items: start;
 }
@@ -325,10 +441,9 @@ function toggle(seat: FlightSeat) {
 .aircraft-label {
   padding: 7px 10px;
   border-radius: 999px;
-  background: #edf2ff;
-  color: var(--blue);
+  background: #f3f5fa;
+  color: #56617b;
   font-size: 0.78rem;
-  white-space: nowrap;
 }
 .seat-legend {
   display: flex;
@@ -336,8 +451,8 @@ function toggle(seat: FlightSeat) {
   gap: 8px 18px;
   margin: 18px 0;
   padding: 12px;
-  border-radius: 10px;
-  background: #f5f8ff;
+  border-radius: 8px;
+  background: #f8f9fb;
 }
 .seat-legend span {
   display: inline-flex;
@@ -361,11 +476,60 @@ function toggle(seat: FlightSeat) {
   background: var(--warm-gold);
 }
 .legend-seat.promo {
-  background: #fff;
+  background: white;
   border: 2px solid #29846b;
 }
 .legend-seat.occupied {
   background: #d9deea;
+}
+.traveler-selectors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 20px 0;
+}
+.traveler-selector {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 165px;
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: white;
+  text-align: left;
+  cursor: pointer;
+}
+.traveler-selector.active {
+  border-color: var(--blue);
+  box-shadow: 0 0 0 2px #2a45b018;
+}
+.traveler-selector.complete:not(.active) {
+  background: #f8fbfa;
+}
+.traveler-selector:disabled {
+  cursor: default;
+}
+.selector-number {
+  display: grid;
+  place-items: center;
+  width: 25px;
+  height: 25px;
+  border-radius: 50%;
+  background: #eff2f8;
+  font-weight: 700;
+  font-size: 0.78rem;
+}
+.traveler-selector strong,
+.traveler-selector small {
+  display: block;
+}
+.traveler-selector strong {
+  font-size: 0.8rem;
+}
+.traveler-selector small {
+  color: var(--muted);
+  font-size: 0.71rem;
 }
 .cabin-front {
   display: flex;
@@ -410,21 +574,21 @@ function toggle(seat: FlightSeat) {
   min-height: 1px;
 }
 .cabin-section {
-  grid-column: 1 / -1;
+  grid-column: 1/-1;
   display: flex;
   justify-content: space-between;
   align-items: center;
   margin-top: 8px;
   padding: 9px 12px;
-  border-radius: 8px;
+  border-radius: 7px;
   font-size: 0.82rem;
 }
 .cabin-section small {
   opacity: 0.78;
 }
 .section-first {
-  background: #fff2c6;
-  color: #725314;
+  background: #fbf0d1;
+  color: #755a21;
 }
 .section-business {
   background: #eee8fb;
@@ -435,31 +599,22 @@ function toggle(seat: FlightSeat) {
   color: #2c6558;
 }
 .row-number {
-  color: #697397;
   text-align: center;
+  color: #697397;
   font-size: 0.72rem;
-  font-weight: 600;
 }
 .seat-button {
   position: relative;
   display: grid;
   place-items: center;
-  min-width: 0;
   min-height: 39px;
   padding: 4px 2px;
   border: 1px solid #7b8bab;
-  border-radius: 7px 7px 5px 5px;
-  color: var(--seat-ink);
+  border-radius: 6px;
+  color: var(--ink);
   cursor: pointer;
   font-size: 0.68rem;
   font-weight: 700;
-  transition:
-    transform 0.12s ease,
-    box-shadow 0.12s ease;
-}
-.seat-button:hover:enabled {
-  transform: translateY(-2px);
-  box-shadow: 0 3px 8px #1b25592b;
 }
 .seat-economy {
   background: var(--seafoam);
@@ -476,16 +631,16 @@ function toggle(seat: FlightSeat) {
 .seat-button.selected {
   background: var(--blue);
   border-color: var(--blue);
-  color: #fff;
-  box-shadow: 0 0 0 2px #aac4f5;
+  color: white;
+}
+.seat-button.assigned {
+  outline: 2px solid #8b94ac;
+  outline-offset: 1px;
 }
 .seat-button.occupied {
   background: #d9deea;
   color: #7b8295;
   cursor: not-allowed;
-}
-.seat-number {
-  line-height: 1.1;
 }
 .promo-star {
   position: absolute;
@@ -494,16 +649,11 @@ function toggle(seat: FlightSeat) {
   font-size: 0.48rem;
   color: #27715d;
 }
-.selected .promo-star {
-  color: #fff;
+.seat-number {
+  line-height: 1.1;
 }
 .seat-missing {
   min-height: 39px;
-}
-.seat-hint {
-  text-align: center;
-  font-size: 0.8rem;
-  margin-bottom: 0;
 }
 .selected-panel {
   position: sticky;
@@ -512,40 +662,38 @@ function toggle(seat: FlightSeat) {
 .selected-panel h3 {
   margin-top: 0;
 }
-.selected-list {
+.selection-list {
   display: grid;
   gap: 12px;
-  padding: 0;
   list-style: none;
+  padding: 0;
 }
-.selected-list li {
+.selection-list li {
   display: flex;
   justify-content: space-between;
-  align-items: center;
-  gap: 10px;
+  gap: 12px;
   padding-bottom: 10px;
   border-bottom: 1px solid var(--line);
+  font-size: 0.85rem;
 }
-.selected-list small {
+.selection-list small {
   display: block;
   color: var(--muted);
   font-size: 0.75rem;
 }
-.selected-fare {
-  font-weight: 700;
-  white-space: nowrap;
-}
-.selection-count {
-  color: var(--muted);
-  font-size: 0.8rem;
+.lap-fare {
+  color: var(--seafoam-deep);
 }
 .selection-total {
   display: flex;
   justify-content: space-between;
-  align-items: center;
-  border-top: 1px solid var(--line);
   padding-top: 14px;
-  margin-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.lap-note {
+  margin-top: 12px;
+  color: var(--muted);
+  font-size: 0.78rem;
 }
 .continue-seat {
   width: 100%;
@@ -561,7 +709,7 @@ function toggle(seat: FlightSeat) {
   text-align: center;
   color: var(--blue);
   font-size: 0.85rem;
-  font-weight: 700;
+  font-weight: 650;
 }
 @media (max-width: 760px) {
   .seat-layout {
@@ -573,8 +721,12 @@ function toggle(seat: FlightSeat) {
   .cabin-heading {
     flex-direction: column;
   }
-  .aircraft-label {
-    align-self: flex-start;
+}
+@media (max-width: 540px) {
+  .booking-progress span {
+    margin-right: 12px;
+    padding-right: 8px;
+    font-size: 0.77rem;
   }
 }
 </style>

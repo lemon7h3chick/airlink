@@ -12,13 +12,24 @@ import {
   TravelClass,
 } from '../generated/prisma/enums';
 import { classFare } from '../flights/seat-layout';
+import { ageAtBooking, manilaDateKey } from './booking-age';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateBookingDto } from './dto/create-booking.dto';
 import { CreatePaymentDto } from './dto/create-payment.dto';
 
+const passengerInclude = {
+  include: {
+    lapGuardianPassenger: {
+      select: { id: true, firstName: true, lastName: true },
+    },
+  },
+} satisfies Prisma.PassengerDefaultArgs;
+
 const bookingInclude = {
-  passengers: true,
-  tickets: { include: { flight: true, flightSeat: true, passenger: true } },
+  passengers: passengerInclude,
+  tickets: {
+    include: { flight: true, flightSeat: true, passenger: passengerInclude },
+  },
   payment: true,
 } satisfies Prisma.BookingInclude;
 
@@ -83,20 +94,94 @@ export class BookingsService {
     if (!Number.isInteger(userId) || userId < 1)
       throw new BadRequestException('Authenticated user is invalid');
 
-    const seatIds = dto.passengers.flatMap((p) => (p.seatId ? [p.seatId] : []));
-    if (new Set(seatIds).size !== seatIds.length)
-      throw new BadRequestException('Each traveler must have a different seat');
-    for (const passenger of dto.passengers) {
-      const lapInfant = passenger.isLapInfant ?? false;
-      if (lapInfant === (passenger.seatId !== undefined))
+    const ages = dto.passengers.map((passenger) => {
+      const birthDate = passenger.dateOfBirth.toISOString().slice(0, 10);
+      if (birthDate > manilaDateKey(new Date()))
         throw new BadRequestException(
-          'Lap infants cannot have a seat; every other traveler must choose one',
+          'A traveler birth date cannot be in the future',
         );
-      if (Boolean(passenger.idType) !== Boolean(passenger.idNumber))
+      return ageAtBooking(passenger.dateOfBirth);
+    });
+    const adultNumbers = ages.flatMap((age, index) =>
+      age >= 18 ? [index + 1] : [],
+    );
+    const seatIds: number[] = [];
+
+    dto.passengers.forEach((passenger, index) => {
+      const age = ages[index]!;
+      const isInfant = age < 2;
+      if (age < 0)
+        throw new BadRequestException(
+          'A traveler birth date cannot be in the future',
+        );
+      if (age >= 18) {
+        if (!passenger.idType || !passenger.idNumber?.trim())
+          throw new BadRequestException(
+            'Travelers aged 18 or older must provide an ID type and number',
+          );
+      } else if (Boolean(passenger.idType) !== Boolean(passenger.idNumber)) {
         throw new BadRequestException(
           'Provide both ID type and ID number, or neither',
         );
-    }
+      }
+
+      if (isInfant) {
+        if (passenger.isLapInfant === undefined)
+          throw new BadRequestException(
+            'Choose whether each infant travels on a lap or in their own seat',
+          );
+        if (!adultNumbers.length)
+          throw new BadRequestException(
+            'Every infant must travel with an adult aged 18 or older',
+          );
+        if (passenger.isLapInfant) {
+          if (passenger.seatId !== undefined)
+            throw new BadRequestException('A lap infant cannot have a seat');
+          const guardianNumber = passenger.lapGuardianPassengerNumber;
+          if (
+            !guardianNumber ||
+            guardianNumber === index + 1 ||
+            !adultNumbers.includes(guardianNumber)
+          )
+            throw new BadRequestException(
+              'Choose an adult traveler as the lap infant guardian',
+            );
+        } else {
+          if (!passenger.seatId)
+            throw new BadRequestException(
+              'An infant with their own seat must select a seat',
+            );
+          if (passenger.lapGuardianPassengerNumber !== undefined)
+            throw new BadRequestException(
+              'Only lap infants can have a lap guardian',
+            );
+          seatIds.push(passenger.seatId);
+        }
+      } else {
+        if (passenger.isLapInfant)
+          throw new BadRequestException(
+            'Only travelers under 2 may travel on a lap',
+          );
+        if (!passenger.seatId)
+          throw new BadRequestException(
+            'Every traveler without a lap must choose a seat',
+          );
+        if (passenger.lapGuardianPassengerNumber !== undefined)
+          throw new BadRequestException(
+            'Only lap infants can have a lap guardian',
+          );
+        seatIds.push(passenger.seatId);
+      }
+    });
+
+    if (ages.some((age) => age >= 2 && age < 12) && !adultNumbers.length)
+      throw new BadRequestException(
+        'Travelers aged 2–11 must travel with an adult aged 18 or older',
+      );
+    if (new Set(seatIds).size !== seatIds.length)
+      throw new BadRequestException(
+        'Each seated traveler must have a different seat',
+      );
 
     try {
       return await this.prisma.$transaction(
@@ -149,7 +234,16 @@ export class BookingsService {
             },
           });
 
-          const passengers = [];
+          const passengers: Array<{
+            id: number;
+            firstName: string;
+            lastName: string;
+            lapGuardianPassenger?: {
+              id: number;
+              firstName: string;
+              lastName: string;
+            };
+          }> = [];
           for (const passenger of dto.passengers) {
             passengers.push(
               await tx.passenger.create({
@@ -163,6 +257,21 @@ export class BookingsService {
                 },
               }),
             );
+          }
+          for (let index = 0; index < dto.passengers.length; index += 1) {
+            const passenger = dto.passengers[index]!;
+            if (passenger.isLapInfant && passenger.lapGuardianPassengerNumber) {
+              const guardian =
+                passengers[passenger.lapGuardianPassengerNumber - 1]!;
+              await tx.passenger.update({
+                where: { id: passengers[index]!.id },
+                data: { lapGuardianPassengerId: guardian.id },
+              });
+              passengers[index] = {
+                ...passengers[index],
+                lapGuardianPassenger: guardian,
+              };
+            }
           }
 
           if (seatIds.length) {
