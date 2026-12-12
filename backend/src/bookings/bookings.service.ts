@@ -19,7 +19,7 @@ import { CreatePaymentDto } from './dto/create-payment.dto';
 
 const passengerInclude = {
   include: {
-    lapGuardianPassenger: {
+    guardianPassenger: {
       select: { id: true, firstName: true, lastName: true },
     },
   },
@@ -106,6 +106,7 @@ export class BookingsService {
       age >= 18 ? [index + 1] : [],
     );
     const seatIds: number[] = [];
+    const lapGuardianNumbers = new Set<number>();
 
     dto.passengers.forEach((passenger, index) => {
       const age = ages[index]!;
@@ -125,35 +126,32 @@ export class BookingsService {
         );
       }
 
-      if (isInfant) {
-        if (passenger.isLapInfant === undefined)
+      if (age < 12) {
+        const guardianNumber = passenger.guardianPassengerNumber;
+        if (
+          !guardianNumber ||
+          guardianNumber === index + 1 ||
+          !adultNumbers.includes(guardianNumber)
+        )
           throw new BadRequestException(
-            'Choose whether each infant travels on a lap or in their own seat',
+            'Choose an adult traveler as this traveler’s guardian',
           );
-        if (!adultNumbers.length)
+        if (isInfant && lapGuardianNumbers.has(guardianNumber))
           throw new BadRequestException(
-            'Every infant must travel with an adult aged 18 or older',
+            'An adult can hold only one lap infant',
           );
-        if (passenger.isLapInfant) {
+        if (isInfant && passenger.isLapInfant) {
+          lapGuardianNumbers.add(guardianNumber);
           if (passenger.seatId !== undefined)
             throw new BadRequestException('A lap infant cannot have a seat');
-          const guardianNumber = passenger.lapGuardianPassengerNumber;
-          if (
-            !guardianNumber ||
-            guardianNumber === index + 1 ||
-            !adultNumbers.includes(guardianNumber)
-          )
-            throw new BadRequestException(
-              'Choose an adult traveler as the lap infant guardian',
-            );
         } else {
+          if (isInfant && passenger.isLapInfant === undefined)
+            throw new BadRequestException(
+              'Choose whether each infant travels on a lap or in their own seat',
+            );
           if (!passenger.seatId)
             throw new BadRequestException(
-              'An infant with their own seat must select a seat',
-            );
-          if (passenger.lapGuardianPassengerNumber !== undefined)
-            throw new BadRequestException(
-              'Only lap infants can have a lap guardian',
+              'Every traveler with their own seat must select a seat',
             );
           seatIds.push(passenger.seatId);
         }
@@ -163,21 +161,19 @@ export class BookingsService {
             'Only travelers under 2 may travel on a lap',
           );
         if (!passenger.seatId)
+          throw new BadRequestException('Every traveler must choose a seat');
+        if (passenger.guardianPassengerNumber !== undefined)
           throw new BadRequestException(
-            'Every traveler without a lap must choose a seat',
-          );
-        if (passenger.lapGuardianPassengerNumber !== undefined)
-          throw new BadRequestException(
-            'Only lap infants can have a lap guardian',
+            'Only travelers under 12 can have an adult guardian',
           );
         seatIds.push(passenger.seatId);
       }
+      if (!isInfant && passenger.isLapInfant)
+        throw new BadRequestException(
+          'Only travelers under 2 may travel on a lap',
+        );
     });
 
-    if (ages.some((age) => age >= 2 && age < 12) && !adultNumbers.length)
-      throw new BadRequestException(
-        'Travelers aged 2–11 must travel with an adult aged 18 or older',
-      );
     if (new Set(seatIds).size !== seatIds.length)
       throw new BadRequestException(
         'Each seated traveler must have a different seat',
@@ -238,7 +234,7 @@ export class BookingsService {
             id: number;
             firstName: string;
             lastName: string;
-            lapGuardianPassenger?: {
+            guardianPassenger?: {
               id: number;
               firstName: string;
               lastName: string;
@@ -260,16 +256,16 @@ export class BookingsService {
           }
           for (let index = 0; index < dto.passengers.length; index += 1) {
             const passenger = dto.passengers[index]!;
-            if (passenger.isLapInfant && passenger.lapGuardianPassengerNumber) {
+            if (passenger.guardianPassengerNumber) {
               const guardian =
-                passengers[passenger.lapGuardianPassengerNumber - 1]!;
+                passengers[passenger.guardianPassengerNumber - 1]!;
               await tx.passenger.update({
                 where: { id: passengers[index]!.id },
-                data: { lapGuardianPassengerId: guardian.id },
+                data: { guardianPassengerId: guardian.id },
               });
               passengers[index] = {
                 ...passengers[index],
-                lapGuardianPassenger: guardian,
+                guardianPassenger: guardian,
               };
             }
           }

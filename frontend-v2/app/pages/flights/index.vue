@@ -108,15 +108,19 @@ function select(f: any) {
     return;
   }
   store.selectedFlight = f;
+  const keepTravelers = store.preserveTravelersOnFlightChange;
   store.search = {
     origin: f.origin?.code || String(route.query.origin || "MNL"),
     destination:
       f.destination?.code || String(route.query.destination || "CEB"),
     date: String(route.query.date || ""),
-    passengers: Number(route.query.passengers || 1),
+    passengers: keepTravelers
+      ? store.passengers.length
+      : Number(route.query.passengers || 1),
   };
   store.selectedSeats = [];
-  store.passengers = [];
+  if (!keepTravelers) store.passengers = [];
+  store.preserveTravelersOnFlightChange = false;
   store.saveBookingDraft();
   if (!store.user) navigateTo("/register?next=/booking/passengers");
   else navigateTo("/booking/passengers");

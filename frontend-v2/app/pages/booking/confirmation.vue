@@ -46,8 +46,13 @@ onMounted(async () => {
         <li v-for="ticket in booking.tickets" :key="ticket.id">
           {{ ticket.passenger.firstName }} {{ ticket.passenger.lastName }} ·
           {{ ticket.flight.flightNumber }} ·
-          <template v-if="ticket.isLapInfant">Lap infant · no fare</template
-          ><template v-else>Seat {{ ticket.seatNumber || "—" }}</template>
+          <template v-if="ticket.isLapInfant">Lap infant · no fare</template>
+          <template v-else>
+            <template v-if="ticket.passenger.guardianPassenger"
+              >With {{ ticket.passenger.guardianPassenger.firstName }} ·
+            </template>
+            Seat {{ ticket.seatNumber || "—" }}
+          </template>
         </li>
       </ul>
     </section>

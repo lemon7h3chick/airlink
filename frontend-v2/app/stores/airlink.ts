@@ -42,6 +42,7 @@ export const useAirlinkStore = defineStore("airlink-v2", {
     selectedFlight: null as any,
     passengers: [] as any[],
     selectedSeats: [] as FlightSeat[],
+    preserveTravelersOnFlightChange: false,
   }),
   actions: {
     hydrate() {
@@ -95,6 +96,7 @@ export const useAirlinkStore = defineStore("airlink-v2", {
       this.selectedFlight = null;
       this.passengers = [];
       this.selectedSeats = [];
+      this.preserveTravelersOnFlightChange = false;
       if (import.meta.client) localStorage.removeItem(bookingDraftKey);
     },
   },

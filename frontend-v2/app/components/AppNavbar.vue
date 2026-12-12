@@ -15,13 +15,20 @@ const isAdmin = computed(() =>
       <NuxtLink to="/" class="brand"
         ><span class="brand-mark">✈</span
         ><span>air<span>link</span><small>FLY CLOSER</small></span></NuxtLink
-      ><button class="mobile-toggle" @click="open = !open">☰</button>
+      ><button
+        class="mobile-toggle"
+        :aria-expanded="open"
+        aria-label="Toggle navigation"
+        @click="open = !open"
+      >
+        ☰
+      </button>
       <nav :class="{ shown: open }">
         <NuxtLink to="/">Find flights</NuxtLink
         ><NuxtLink to="/my-bookings">My trips</NuxtLink
         ><NuxtLink v-if="isAdmin" to="/admin">Admin</NuxtLink
         ><template v-if="store.user"
-          ><NuxtLink to="/profile">{{
+          ><NuxtLink to="/profile" @click="open = false">{{
             store.user.fullName || "My profile"
           }}</NuxtLink
           ><button

@@ -16,7 +16,7 @@ export type Booking = {
     passenger: {
       firstName: string;
       lastName: string;
-      lapGuardianPassenger?: { firstName: string; lastName: string } | null;
+      guardianPassenger?: { firstName: string; lastName: string } | null;
     };
     flight: { flightNumber: string; departureAt: string };
   }>;

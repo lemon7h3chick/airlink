@@ -5,7 +5,10 @@ export type PassengerDraft = {
   idType: string;
   idNumber: string;
   isLapInfant?: boolean;
-  lapGuardianPassengerNumber?: number;
+  draftKey?: string;
+  guardianKey?: string;
+  autoCompanion?: boolean;
+  lapOnly?: boolean;
   seatId?: number;
 };
 

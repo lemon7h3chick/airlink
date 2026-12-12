@@ -61,7 +61,7 @@ describe('BookingsService', () => {
     tx.passenger.create.mockResolvedValue({ id: 11 });
     tx.passenger.update.mockResolvedValue({
       id: 11,
-      lapGuardianPassengerId: 12,
+      guardianPassengerId: 12,
     });
     tx.flightSeat.updateMany.mockResolvedValue({ count: 1 });
     tx.flightSeat.findUnique.mockResolvedValue({ id: 48, seatNumber: '12A' });
@@ -220,9 +220,7 @@ describe('BookingsService', () => {
           },
         ],
       }),
-    ).rejects.toThrow(
-      'Travelers aged 2–11 must travel with an adult aged 18 or older',
-    );
+    ).rejects.toThrow('Choose an adult traveler as this traveler’s guardian');
   });
 
   it('requires a lap infant to name an adult companion and charges no fare', async () => {
@@ -235,20 +233,18 @@ describe('BookingsService', () => {
             lastName: 'Reyes',
             dateOfBirth: new Date('2026-06-21'),
             isLapInfant: true,
-            lapGuardianPassengerNumber: 2,
+            guardianPassengerNumber: 2,
           },
         ],
       }),
-    ).rejects.toThrow(
-      'Every infant must travel with an adult aged 18 or older',
-    );
+    ).rejects.toThrow('Choose an adult traveler as this traveler’s guardian');
 
     tx.passenger.create
       .mockResolvedValueOnce({ id: 11 })
       .mockResolvedValueOnce({ id: 12 });
     tx.passenger.update.mockResolvedValue({
       id: 11,
-      lapGuardianPassengerId: 12,
+      guardianPassengerId: 12,
     });
     tx.flightSeat.updateMany.mockResolvedValueOnce({ count: 1 });
     tx.ticket.create
@@ -262,7 +258,7 @@ describe('BookingsService', () => {
           lastName: 'Reyes',
           dateOfBirth: new Date('2026-06-21'),
           isLapInfant: true,
-          lapGuardianPassengerNumber: 2,
+          guardianPassengerNumber: 2,
         },
         {
           firstName: 'Alex',
@@ -276,7 +272,7 @@ describe('BookingsService', () => {
     });
     expect(tx.passenger.update).toHaveBeenCalledWith({
       where: { id: 11 },
-      data: { lapGuardianPassengerId: 12 },
+      data: { guardianPassengerId: 12 },
     });
     expect(tx.ticket.create).toHaveBeenNthCalledWith(
       1,
@@ -288,6 +284,89 @@ describe('BookingsService', () => {
         }),
       }),
     );
+  });
+
+  it('requires every child aged 2–11 to name an adult in this booking', async () => {
+    await expect(
+      service.create(42, {
+        flightId: 7,
+        passengers: [
+          {
+            firstName: 'Sam',
+            lastName: 'Reyes',
+            dateOfBirth: new Date('2018-03-21'),
+            seatId: 48,
+          },
+        ],
+      }),
+    ).rejects.toThrow('Choose an adult traveler as this traveler’s guardian');
+  });
+
+  it('stores a selected adult guardian for a child traveler', async () => {
+    tx.flightSeat.findMany.mockResolvedValueOnce([
+      { id: 48, seatNumber: '12A', isPromo: false, travelClass: 'ECONOMY' },
+      { id: 49, seatNumber: '12B', isPromo: false, travelClass: 'ECONOMY' },
+    ]);
+    tx.flightSeat.updateMany.mockResolvedValueOnce({ count: 2 });
+    tx.passenger.create
+      .mockResolvedValueOnce({ id: 11, firstName: 'Sam', lastName: 'Reyes' })
+      .mockResolvedValueOnce({ id: 12, firstName: 'Alex', lastName: 'Reyes' });
+    await service.create(42, {
+      flightId: 7,
+      passengers: [
+        {
+          firstName: 'Sam',
+          lastName: 'Reyes',
+          dateOfBirth: new Date('2018-03-21'),
+          guardianPassengerNumber: 2,
+          seatId: 48,
+        },
+        {
+          firstName: 'Alex',
+          lastName: 'Reyes',
+          dateOfBirth: new Date('2004-03-21'),
+          idType: IdType.PASSPORT,
+          idNumber: 'P123',
+          seatId: 49,
+        },
+      ],
+    });
+    expect(tx.passenger.update).toHaveBeenCalledWith({
+      where: { id: 11 },
+      data: { guardianPassengerId: 12 },
+    });
+  });
+
+  it('prevents one adult from holding two lap infants', async () => {
+    await expect(
+      service.create(42, {
+        flightId: 7,
+        passengers: [
+          {
+            firstName: 'Baby',
+            lastName: 'One',
+            dateOfBirth: new Date('2026-06-21'),
+            isLapInfant: true,
+            guardianPassengerNumber: 3,
+          },
+          {
+            firstName: 'Baby',
+            lastName: 'Two',
+            dateOfBirth: new Date('2026-07-21'),
+            isLapInfant: true,
+            guardianPassengerNumber: 3,
+          },
+          {
+            firstName: 'Alex',
+            lastName: 'Reyes',
+            dateOfBirth: new Date('2004-03-21'),
+            idType: IdType.PASSPORT,
+            idNumber: 'P123',
+            seatId: 48,
+          },
+        ],
+      }),
+    ).rejects.toThrow('An adult can hold only one lap infant');
   });
 
   it('releases an expired reservation and marks its booking cancelled', async () => {

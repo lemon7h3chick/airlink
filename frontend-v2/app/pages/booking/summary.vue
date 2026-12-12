@@ -78,16 +78,16 @@ async function reserve() {
         ? { idType: passenger.idType, idNumber: passenger.idNumber.trim() }
         : {}),
       ...(passenger.seatId ? { seatId: passenger.seatId } : {}),
-      ...(passengerAgeInYears(passenger.dateOfBirth) < 2
+      ...(passengerAgeInYears(passenger.dateOfBirth) < 12
         ? {
-            isLapInfant: Boolean(passenger.isLapInfant),
-            ...(passenger.isLapInfant
-              ? {
-                  lapGuardianPassengerNumber:
-                    passenger.lapGuardianPassengerNumber,
-                }
-              : {}),
+            guardianPassengerNumber:
+              store.passengers.findIndex(
+                (traveler) => traveler.draftKey === passenger.guardianKey,
+              ) + 1,
           }
+        : {}),
+      ...(passengerAgeInYears(passenger.dateOfBirth) < 2
+        ? { isLapInfant: Boolean(passenger.isLapInfant) }
         : {}),
     }));
     const created = await api.request<Booking>("/bookings", {
@@ -161,11 +161,14 @@ async function pay() {
               {{ ticket.passenger.firstName }} {{ ticket.passenger.lastName }} ·
               <template v-if="ticket.isLapInfant">
                 Lap infant on
-                {{ ticket.passenger.lapGuardianPassenger?.firstName }}
-                {{ ticket.passenger.lapGuardianPassenger?.lastName }}’s lap ·
+                {{ ticket.passenger.guardianPassenger?.firstName }}
+                {{ ticket.passenger.guardianPassenger?.lastName }}’s lap ·
                 {{ fareLabel(ticket.fare ?? 0) }}
               </template>
               <template v-else>
+                <template v-if="ticket.passenger.guardianPassenger">
+                  With {{ ticket.passenger.guardianPassenger.firstName }} ·
+                </template>
                 Seat {{ ticket.seatNumber || "—" }}
                 <template v-if="ticket.travelClass">
                   · {{ ticket.travelClass.toLowerCase() }}
@@ -191,12 +194,28 @@ async function pay() {
                 Lap infant on
                 {{
                   store.passengers[
-                    (passenger.lapGuardianPassengerNumber || 1) - 1
+                    store.passengers.findIndex(
+                      (traveler) => traveler.draftKey === passenger.guardianKey,
+                    )
                   ]?.firstName
                 }}’s lap ·
                 {{ fareLabel(0) }}
               </template>
               <template v-else>
+                <template
+                  v-if="passengerAgeInYears(passenger.dateOfBirth) < 12"
+                >
+                  With
+                  {{
+                    store.passengers[
+                      store.passengers.findIndex(
+                        (traveler) =>
+                          traveler.draftKey === passenger.guardianKey,
+                      )
+                    ]?.firstName
+                  }}
+                  ·
+                </template>
                 Seat
                 {{
                   store.selectedSeats.find(

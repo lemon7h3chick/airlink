@@ -90,7 +90,9 @@ function passengerLabel(index: number) {
     : `Traveler ${index + 1}`;
 }
 function guardianLabel(passenger: any) {
-  const index = Number(passenger.lapGuardianPassengerNumber) - 1;
+  const index = store.passengers.findIndex(
+    (traveler) => traveler.draftKey === passenger.guardianKey,
+  );
   return passengerLabel(index);
 }
 function isLap(passenger: any) {
@@ -271,8 +273,9 @@ function toggle(seat: FlightSeat) {
                   class="cabin-section"
                   :class="`section-${section.travelClass.toLowerCase()}`"
                 >
-                  <strong>{{ classLabel(section.travelClass) }}</strong
-                  ><small>{{ section.rows.length * 6 }} seats</small>
+                  <strong>{{ classLabel(section.travelClass) }}</strong><small
+                    >{{ section.rows.length * 6 }} seats</small
+                  >
                 </div>
                 <template v-for="row in section.rows" :key="row.rowNumber"
                   ><span class="row-number">{{ row.rowNumber }}</span
@@ -315,8 +318,7 @@ function toggle(seat: FlightSeat) {
                         row.seats.get(letter)!.isAvailable
                           ? row.seats.get(letter)!.seatNumber
                           : "×"
-                      }}</span
-                      ><span
+                      }}</span><span
                         v-if="
                           row.seats.get(letter)!.isPromo &&
                           row.seats.get(letter)!.isAvailable

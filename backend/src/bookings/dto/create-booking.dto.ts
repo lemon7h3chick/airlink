@@ -56,7 +56,7 @@ export class CreateBookingPassengerDto {
   @Type(() => Number)
   @IsInt()
   @Min(1)
-  lapGuardianPassengerNumber?: number;
+  guardianPassengerNumber?: number;
 }
 
 export class CreateBookingDto {
