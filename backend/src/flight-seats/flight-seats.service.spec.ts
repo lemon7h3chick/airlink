@@ -4,6 +4,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Prisma } from '../generated/prisma/client';
+import { TravelClass } from '../generated/prisma/enums';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateFlightSeatDto } from './dto/create-flight-seat.dto';
 import { UpdateFlightSeatDto } from './dto/update-flight-seat.dto';
@@ -18,11 +19,13 @@ describe('FlightSeatsService', () => {
     flightSeat: { updateMany: jest.fn() },
     ticket: { updateMany: jest.fn() },
   };
+  const findFlight = jest.fn();
   const create = jest.fn();
   const update = jest.fn();
   const deleteSeat = jest.fn();
   const prisma = {
     flightSeat: { findMany, create, update, delete: deleteSeat },
+    flight: { findUnique: findFlight },
     booking: { findMany: expiredBookings },
     $transaction: transaction,
   } as unknown as PrismaService;
@@ -34,6 +37,7 @@ describe('FlightSeatsService', () => {
     seatNumber: '12A',
     isPromo: false,
     isAvailable: true,
+    travelClass: TravelClass.ECONOMY,
   };
 
   const knownError = (code: string) =>
@@ -44,6 +48,9 @@ describe('FlightSeatsService', () => {
 
   beforeEach(() => {
     findMany.mockReset();
+    findFlight
+      .mockReset()
+      .mockResolvedValue({ basePrice: new Prisma.Decimal('2500') });
     expiredBookings.mockReset().mockResolvedValue([]);
     transaction
       .mockReset()
@@ -61,8 +68,13 @@ describe('FlightSeatsService', () => {
   it('returns seats for the requested flight', async () => {
     findMany.mockResolvedValue([flightSeat]);
 
-    await expect(service.findByFlight(10)).resolves.toEqual([flightSeat]);
-    expect(findMany).toHaveBeenCalledWith({ where: { flightId: 10 } });
+    await expect(service.findByFlight(10)).resolves.toEqual([
+      { ...flightSeat, originalFare: 2500, fare: 2500 },
+    ]);
+    expect(findMany).toHaveBeenCalledWith({
+      where: { flightId: 10 },
+      orderBy: { seatNumber: 'asc' },
+    });
     expect(expiredBookings).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({

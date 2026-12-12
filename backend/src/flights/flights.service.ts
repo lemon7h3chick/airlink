@@ -8,6 +8,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { CreateFlightDto } from './dto/create-flight.dto';
 import { UpdateFlightDto } from './dto/update-flight.dto';
 import { SearchFlightsDto } from './dto/search-flights.dto';
+import { createSeatLayout, classFare } from './seat-layout';
 import { Prisma } from '../generated/prisma/client';
 import {
   BookingStatus,
@@ -24,30 +25,54 @@ export class FlightsService {
     if (query.origin) where.origin = { code: query.origin.toUpperCase() };
     if (query.destination)
       where.destination = { code: query.destination.toUpperCase() };
+    const now = new Date();
+    where.departureAt = { gt: now };
     if (query.date) {
-      // Flight dates entered by passengers are local calendar dates in Asia/Manila (UTC+8).
+      // Search dates are calendar dates in Asia/Manila (UTC+8).
       const start = new Date(`${query.date}T00:00:00+08:00`);
       const end = new Date(start.getTime() + 24 * 60 * 60 * 1000);
-      where.departureAt = { gte: start, lt: end };
+      if (end <= now) return [];
+      where.departureAt = { gte: start > now ? start : now, lt: end };
     }
     const flights = await this.prisma.flight.findMany({
       where,
       include: {
         airline: true,
+        aircraft: true,
         origin: true,
         destination: true,
         flightSeats: {
           where: { isAvailable: true },
-          select: { id: true, isPromo: true },
+          select: { id: true, isPromo: true, travelClass: true },
         },
       },
       orderBy: { departureAt: 'asc' },
     });
     return flights
-      .map(({ flightSeats, ...flight }) => ({
-        ...flight,
-        seatsAvailable: flightSeats.length,
-      }))
+      .map(({ flightSeats, ...flight }) => {
+        const availableSeatsByClass = {
+          ECONOMY: flightSeats.filter((seat) => seat.travelClass === 'ECONOMY')
+            .length,
+          BUSINESS: flightSeats.filter(
+            (seat) => seat.travelClass === 'BUSINESS',
+          ).length,
+          FIRST: flightSeats.filter((seat) => seat.travelClass === 'FIRST')
+            .length,
+        };
+        const fares = flightSeats.map((seat) =>
+          classFare(
+            flight.basePrice,
+            seat.travelClass,
+            seat.isPromo,
+          ).toNumber(),
+        );
+        return {
+          ...flight,
+          seatsAvailable: flightSeats.length,
+          availableSeatsByClass,
+          lowestFare: fares.length ? Math.min(...fares) : null,
+        };
+      })
       .filter(
         (flight) =>
           query.passengers === undefined ||
@@ -73,7 +98,23 @@ export class FlightsService {
 
   async create(data: CreateFlightDto) {
     try {
-      return await this.prisma.flight.create({ data });
+      const aircraft = await this.prisma.aircraft.findUnique({
+        where: { id: data.aircraftId },
+        select: { seatCapacity: true, cabinLayout: true },
+      });
+      if (!aircraft)
+        throw new BadRequestException('The selected aircraft does not exist.');
+      const seats = createSeatLayout(
+        aircraft.seatCapacity,
+        aircraft.cabinLayout,
+      );
+      return await this.prisma.$transaction(async (tx) => {
+        const flight = await tx.flight.create({ data });
+        await tx.flightSeat.createMany({
+          data: seats.map((seat) => ({ ...seat, flightId: flight.id })),
+        });
+        return flight;
+      });
     } catch (error) {
       if (
         error instanceof Prisma.PrismaClientKnownRequestError &&
@@ -83,7 +124,6 @@ export class FlightsService {
           'One or more referenced airline, aircraft, or airport records do not exist.',
         );
       }
-
       throw error;
     }
   }

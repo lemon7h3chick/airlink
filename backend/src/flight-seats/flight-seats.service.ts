@@ -8,6 +8,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { CreateFlightSeatDto } from './dto/create-flight-seat.dto';
 import { Prisma } from '../generated/prisma/client';
 import { UpdateFlightSeatDto } from './dto/update-flight-seat.dto';
+import { classFare } from '../flights/seat-layout';
 
 @Injectable()
 export class FlightSeatsService {
@@ -44,7 +45,25 @@ export class FlightSeatsService {
         data: { status: 'CANCELLED', expiresAt: null },
       });
     });
-    return this.prisma.flightSeat.findMany({ where: { flightId } });
+    const flight = await this.prisma.flight.findUnique({
+      where: { id: flightId },
+      select: { basePrice: true },
+    });
+    if (!flight)
+      throw new NotFoundException(`Flight with ID "${flightId}" was not found`);
+    const seats = await this.prisma.flightSeat.findMany({
+      where: { flightId },
+      orderBy: { seatNumber: 'asc' },
+    });
+    return seats.map((seat) => ({
+      ...seat,
+      originalFare: classFare(flight.basePrice, seat.travelClass).toNumber(),
+      fare: classFare(
+        flight.basePrice,
+        seat.travelClass,
+        seat.isPromo,
+      ).toNumber(),
+    }));
   }
 
   async create(data: CreateFlightSeatDto) {

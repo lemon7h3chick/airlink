@@ -36,12 +36,20 @@ export class AuthService {
         phone: registerDto.phone,
       });
 
+      const accessToken = await this.jwtService.signAsync({
+        sub: user.id,
+        role: user.role,
+      });
       return {
-        email: user.email,
-        fullName: user.fullName,
-        phone: user.phone,
-        status: user.status,
-        createdAt: user.createdAt,
+        accessToken,
+        tokenType: 'Bearer',
+        user: {
+          email: user.email,
+          fullName: user.fullName,
+          phone: user.phone,
+          status: user.status,
+          createdAt: user.createdAt,
+        },
       };
     } catch (error) {
       if (

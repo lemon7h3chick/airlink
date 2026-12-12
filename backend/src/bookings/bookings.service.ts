@@ -11,13 +11,25 @@ import {
   PaymentStatus,
   TravelClass,
 } from '../generated/prisma/enums';
+import { classFare } from '../flights/seat-layout';
+import { ageAtBooking, manilaDateKey } from './booking-age';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateBookingDto } from './dto/create-booking.dto';
 import { CreatePaymentDto } from './dto/create-payment.dto';
 
+const passengerInclude = {
+  include: {
+    guardianPassenger: {
+      select: { id: true, firstName: true, lastName: true },
+    },
+  },
+} satisfies Prisma.PassengerDefaultArgs;
+
 const bookingInclude = {
-  passengers: true,
-  tickets: { include: { flight: true, flightSeat: true, passenger: true } },
+  passengers: passengerInclude,
+  tickets: {
+    include: { flight: true, flightSeat: true, passenger: passengerInclude },
+  },
   payment: true,
 } satisfies Prisma.BookingInclude;
 
@@ -82,20 +94,90 @@ export class BookingsService {
     if (!Number.isInteger(userId) || userId < 1)
       throw new BadRequestException('Authenticated user is invalid');
 
-    const seatIds = dto.passengers.flatMap((p) => (p.seatId ? [p.seatId] : []));
-    if (new Set(seatIds).size !== seatIds.length)
-      throw new BadRequestException('Each traveler must have a different seat');
-    for (const passenger of dto.passengers) {
-      const lapInfant = passenger.isLapInfant ?? false;
-      if (lapInfant === (passenger.seatId !== undefined))
+    const ages = dto.passengers.map((passenger) => {
+      const birthDate = passenger.dateOfBirth.toISOString().slice(0, 10);
+      if (birthDate > manilaDateKey(new Date()))
         throw new BadRequestException(
-          'Lap infants cannot have a seat; every other traveler must choose one',
+          'A traveler birth date cannot be in the future',
         );
-      if (Boolean(passenger.idType) !== Boolean(passenger.idNumber))
+      return ageAtBooking(passenger.dateOfBirth);
+    });
+    const adultNumbers = ages.flatMap((age, index) =>
+      age >= 18 ? [index + 1] : [],
+    );
+    const seatIds: number[] = [];
+    const lapGuardianNumbers = new Set<number>();
+
+    dto.passengers.forEach((passenger, index) => {
+      const age = ages[index]!;
+      const isInfant = age < 2;
+      if (age < 0)
+        throw new BadRequestException(
+          'A traveler birth date cannot be in the future',
+        );
+      if (age >= 18) {
+        if (!passenger.idType || !passenger.idNumber?.trim())
+          throw new BadRequestException(
+            'Travelers aged 18 or older must provide an ID type and number',
+          );
+      } else if (Boolean(passenger.idType) !== Boolean(passenger.idNumber)) {
         throw new BadRequestException(
           'Provide both ID type and ID number, or neither',
         );
-    }
+      }
+
+      if (age < 12) {
+        const guardianNumber = passenger.guardianPassengerNumber;
+        if (
+          !guardianNumber ||
+          guardianNumber === index + 1 ||
+          !adultNumbers.includes(guardianNumber)
+        )
+          throw new BadRequestException(
+            'Choose an adult traveler as this traveler’s guardian',
+          );
+        if (isInfant && lapGuardianNumbers.has(guardianNumber))
+          throw new BadRequestException(
+            'An adult can hold only one lap infant',
+          );
+        if (isInfant && passenger.isLapInfant) {
+          lapGuardianNumbers.add(guardianNumber);
+          if (passenger.seatId !== undefined)
+            throw new BadRequestException('A lap infant cannot have a seat');
+        } else {
+          if (isInfant && passenger.isLapInfant === undefined)
+            throw new BadRequestException(
+              'Choose whether each infant travels on a lap or in their own seat',
+            );
+          if (!passenger.seatId)
+            throw new BadRequestException(
+              'Every traveler with their own seat must select a seat',
+            );
+          seatIds.push(passenger.seatId);
+        }
+      } else {
+        if (passenger.isLapInfant)
+          throw new BadRequestException(
+            'Only travelers under 2 may travel on a lap',
+          );
+        if (!passenger.seatId)
+          throw new BadRequestException('Every traveler must choose a seat');
+        if (passenger.guardianPassengerNumber !== undefined)
+          throw new BadRequestException(
+            'Only travelers under 12 can have an adult guardian',
+          );
+        seatIds.push(passenger.seatId);
+      }
+      if (!isInfant && passenger.isLapInfant)
+        throw new BadRequestException(
+          'Only travelers under 2 may travel on a lap',
+        );
+    });
+
+    if (new Set(seatIds).size !== seatIds.length)
+      throw new BadRequestException(
+        'Each seated traveler must have a different seat',
+      );
 
     try {
       return await this.prisma.$transaction(
@@ -109,21 +191,55 @@ export class BookingsService {
           if (flight.status === 'CANCELLED')
             throw new ConflictException('This flight is cancelled');
 
-          const fares = dto.passengers.map((p) =>
-            p.isLapInfant ? 0 : flight.basePrice.mul(100).toNumber(),
+          const selectedSeats = seatIds.length
+            ? await tx.flightSeat.findMany({
+                where: {
+                  id: { in: seatIds },
+                  flightId: dto.flightId,
+                  isAvailable: true,
+                },
+              })
+            : [];
+          if (selectedSeats.length !== seatIds.length)
+            throw new ConflictException(
+              'One or more selected seats are unavailable',
+            );
+          const seatById = new Map(
+            selectedSeats.map((seat) => [seat.id, seat]),
           );
-          const totalCents = fares.reduce((sum, fare) => sum + fare, 0);
+          const fares = dto.passengers.map((passenger) => {
+            if (passenger.isLapInfant) return new Prisma.Decimal(0);
+            const seat = passenger.seatId
+              ? seatById.get(passenger.seatId)
+              : undefined;
+            if (!seat)
+              throw new ConflictException('A traveler seat is unavailable');
+            return classFare(flight.basePrice, seat.travelClass, seat.isPromo);
+          });
+          const totalAmount = fares.reduce(
+            (sum, fare) => sum.add(fare),
+            new Prisma.Decimal(0),
+          );
           const booking = await tx.booking.create({
             data: {
               userId,
               bookingRef: `AL${Array.from(randomBytes(4).subarray(0, 4), (byte) => '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ'[byte % 36]).join('')}`,
               status: BookingStatus.PENDING,
               expiresAt: new Date(Date.now() + 15 * 60 * 1000),
-              totalAmount: new Prisma.Decimal(totalCents).div(100),
+              totalAmount,
             },
           });
 
-          const passengers = [];
+          const passengers: Array<{
+            id: number;
+            firstName: string;
+            lastName: string;
+            guardianPassenger?: {
+              id: number;
+              firstName: string;
+              lastName: string;
+            };
+          }> = [];
           for (const passenger of dto.passengers) {
             passengers.push(
               await tx.passenger.create({
@@ -137,6 +253,21 @@ export class BookingsService {
                 },
               }),
             );
+          }
+          for (let index = 0; index < dto.passengers.length; index += 1) {
+            const passenger = dto.passengers[index]!;
+            if (passenger.guardianPassengerNumber) {
+              const guardian =
+                passengers[passenger.guardianPassengerNumber - 1]!;
+              await tx.passenger.update({
+                where: { id: passengers[index]!.id },
+                data: { guardianPassengerId: guardian.id },
+              });
+              passengers[index] = {
+                ...passengers[index],
+                guardianPassenger: guardian,
+              };
+            }
           }
 
           if (seatIds.length) {
@@ -158,9 +289,7 @@ export class BookingsService {
           for (let index = 0; index < passengers.length; index += 1) {
             const passenger = dto.passengers[index];
             const seat = passenger.seatId
-              ? await tx.flightSeat.findUnique({
-                  where: { id: passenger.seatId },
-                })
+              ? (seatById.get(passenger.seatId) ?? null)
               : null;
             const ticket = await tx.ticket.create({
               data: {
@@ -169,9 +298,9 @@ export class BookingsService {
                 flightId: flight.id,
                 seatId: passenger.seatId,
                 seatNumber: seat?.seatNumber,
-                travelClass: passenger.travelClass ?? TravelClass.ECONOMY,
+                travelClass: seat?.travelClass ?? TravelClass.ECONOMY,
                 isLapInfant: passenger.isLapInfant ?? false,
-                fare: new Prisma.Decimal(fares[index]).div(100),
+                fare: fares[index],
               },
             });
             tickets.push({

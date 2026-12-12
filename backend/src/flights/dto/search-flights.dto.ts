@@ -20,6 +20,6 @@ export class SearchFlightsDto {
   @Type(() => Number)
   @IsInt()
   @Min(1)
-  @Max(9)
+  @Max(120)
   passengers?: number;
 }
