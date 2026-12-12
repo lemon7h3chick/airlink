@@ -1,147 +1,196 @@
-<p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
-</p>
+# AirLink Backend (NestJS)
 
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
+REST API for **AirLink**, a domestic Philippine flight booking system. It serves the Nuxt
+frontend with flight search, seat inventory, JWT authentication, bookings, simulated
+payments, and admin management, backed by PostgreSQL through Prisma 7.
 
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
-</p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
+- API base: `http://localhost:3000/api`
+- Swagger UI: `http://localhost:3000/api/docs` (development, or `SWAGGER_ENABLED=true`)
+- OpenAPI JSON: `http://localhost:3000/api/docs-json`
 
-## Description
+## Requirements
 
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
+- Node.js 22.12 or newer (the NestJS 12 packages are ESM-only)
+- PostgreSQL 16 or newer
+- npm
 
-## AirLink backend setup
-
-Copy `.env.example` to `.env` and set `DATABASE_URL` and `JWT_SECRET` for your local environment. Keep `.env` private; only commit `.env.example` with placeholder values.
-
-Apply local database migrations and seed the demo records with:
+## Quick start
 
 ```bash
-npx prisma migrate dev --config prisma7.config.ts
-npx prisma db seed --config prisma7.config.ts
+cd backend
+cp .env.example .env          # then set DATABASE_URL and JWT_SECRET
+npm install                   # postinstall generates the Prisma Client
+npm run db:setup              # apply migrations and load the demo seed
+npm run start:dev             # watch mode on http://localhost:3000
 ```
 
-Start the API with `npm run start:dev`. The default API base is `http://localhost:3000/api`; Swagger UI is at `http://localhost:3000/api/docs` in development.
+`db:setup` seeds 45 Philippine airports, two fictional airlines, two aircraft, and
+248 daily flights across four route pairs for January 2027 (4,464 seats). The seed is
+idempotent, so it can be rerun without duplicating records or resetting booked seats.
 
-Production must provide `DATABASE_URL`, a `JWT_SECRET` of at least 32 characters, and `CORS_ORIGINS` containing the exact frontend origin or comma-separated origins. Set `NODE_ENV=production`. Swagger is disabled in production unless `SWAGGER_ENABLED=true`; enabling it exposes the API documentation publicly.
+The Nuxt frontend runs on `http://localhost:3001` and proxies `/api` to this API in
+development, so no CORS configuration is needed for the normal local setup.
 
-## Project setup
+## Environment variables
+
+Copy `.env.example` to `.env`. Never commit `.env`.
+
+| Variable         | Required | Description                                                                 |
+| ---------------- | -------- | --------------------------------------------------------------------------- |
+| `DATABASE_URL`   | yes      | PostgreSQL connection string.                                               |
+| `JWT_SECRET`     | yes      | Secret used to sign tokens. Must be at least 32 characters in production.   |
+| `PORT`           | no       | Listen port. Defaults to `3000`.                                            |
+| `NODE_ENV`       | no       | `development` by default; set `production` when deployed.                   |
+| `CORS_ORIGINS`   | prod     | Comma-separated browser origins allowed to call the API, e.g. the frontend. |
+| `SWAGGER_ENABLED`| no       | `true` exposes Swagger in production. It is always on outside production.   |
+
+The process refuses to start when `DATABASE_URL` or `JWT_SECRET` is missing. In
+production it also requires a 32+ character `JWT_SECRET` and an explicit
+`CORS_ORIGINS` value. Generate a secret with `openssl rand -base64 32`.
+
+## Scripts
+
+| Script                   | Purpose                                                        |
+| ------------------------ | -------------------------------------------------------------- |
+| `npm run start:dev`      | Watch-mode development server.                                 |
+| `npm run build`          | Compile to `dist/`.                                            |
+| `npm run start:prod`     | Run the compiled server (`node dist/main`).                    |
+| `npm run prisma:generate`| Regenerate the Prisma Client (also runs after `npm install`).  |
+| `npm run prisma:migrate` | Create/apply development migrations.                           |
+| `npm run prisma:deploy`  | Apply existing migrations in production.                       |
+| `npm run prisma:seed`    | Run `prisma/seed.ts`.                                          |
+| `npm run db:setup`       | Generate, migrate, and seed a local database.                  |
+| `npm test`               | Unit and route tests (Jest, no database required).             |
+| `npm run test:e2e`       | End-to-end tests against a migrated, seeded database.          |
+| `npm run test:cov`       | Unit tests with coverage.                                      |
+| `npm run lint`           | oxlint, type-aware.                                            |
+| `npm run format`         | Prettier for `src/` and `test/`.                               |
+
+## API overview
+
+All routes are under `/api` and return the resource or array directly, without a
+`success`/`data` wrapper. Errors use NestJS's default body
+(`statusCode`, `message`, and usually `error`).
+
+**Public**
+
+| Method | Route                         | Description                                              |
+| ------ | ----------------------------- | -------------------------------------------------------- |
+| POST   | `/auth/register`              | Create a passenger account (no token returned).          |
+| POST   | `/auth/login`                 | Return a one-hour JWT and user details.                  |
+| GET    | `/airports`                   | List airports.                                           |
+| GET    | `/airlines`                   | List airlines.                                           |
+| GET    | `/aircrafts`                  | List aircraft.                                           |
+| GET    | `/flights`                    | Search by `origin`, `destination`, `date`, `passengers`. |
+| GET    | `/flights/:id`                | Flight detail with airline, aircraft, airports, seats.   |
+| GET    | `/flights/:flightId/seats`    | Seat inventory; releases expired holds first.            |
+
+**Signed in (passenger or admin)**
+
+| Method   | Route                    | Description                                                   |
+| -------- | ------------------------ | ------------------------------------------------------------- |
+| GET/PATCH| `/users/me`              | Read or update `fullName` and `phone`.                        |
+| GET      | `/bookings`, `/bookings/me` | The signed-in user's bookings.                             |
+| POST     | `/bookings`              | Create a booking; prices fares and claims seats atomically.   |
+| GET      | `/bookings/:id`          | Booking detail; owner only (another user gets 404).           |
+| PATCH    | `/bookings/:id/cancel`   | Cancel; a paid booking's payment becomes `REFUNDED`.          |
+| POST     | `/payments`              | Record a simulated payment for the owner's pending booking.   |
+
+**Admin only**
+
+| Method            | Route                          |
+| ----------------- | ------------------------------ |
+| GET               | `/admin/dashboard`             |
+| POST/PATCH/DELETE | `/admin/flights` (`/:id`)      |
+| POST/PATCH/DELETE | `/admin/airports` (`/:code`)   |
+| POST/PATCH/DELETE | `/admin/airlines` (`/:code`)   |
+| POST/PATCH/DELETE | `/admin/aircrafts` (`/:registration`) |
+| POST/PATCH/DELETE | `/admin/flight-seats` (`/:id`) |
+| GET               | `/admin/bookings?status=`      |
+| PATCH             | `/admin/bookings/:id/cancel`   |
+| GET/PATCH         | `/admin/users` (`/:id`)        |
+
+Swagger documents every route, DTO, query filter, and the bearer token scheme. Add a
+token with **Authorize** before calling a protected route.
+
+### Booking rules
+
+- A booking is created as `PENDING` and holds its seats for 15 minutes.
+- Seats are claimed in a serializable transaction, and only if every requested seat is
+  still available, so a seat cannot be sold twice. A failed claim rolls back the booking.
+- Economy is the only configured fare: `basePrice` per seat, `0` for a lap infant.
+- Expired holds are released when the flight's seats are listed, a booking is created on
+  that flight, or payment is attempted.
+- Payments are simulated. The request sends only `bookingId` and `method`; the amount
+  comes from the booking, no money moves, and no card data is collected or stored.
+- Cancelling frees the seats, sets the booking to `CANCELLED`, and marks a completed
+  payment `REFUNDED`. Cancelling a flight cancels its affected bookings the same way.
+
+## Database
+
+The Prisma schema and migrations live in `prisma/`. The client is generated into
+`src/generated/prisma/` (gitignored, regenerated by `postinstall`).
 
 ```bash
-$ npm install
+npx prisma studio --config prisma7.config.ts  # inspect local data
 ```
 
-## Compile and run the project
+Use `npm run prisma:deploy` to apply committed migrations in production. The seed is
+safe to rerun; it upserts reference records and skips existing flights and seats.
+
+## Testing
 
 ```bash
-# development
-$ npm run start
-
-# watch mode
-$ npm run start:dev
-
-# production mode
-$ npm run start:prod
+npm test          # 20 suites, 116 unit/route tests; no database needed
+npm run test:e2e  # 5 end-to-end tests; needs DATABASE_URL with migrations + seed
+npm run lint
 ```
 
-## Run tests
-
-```bash
-# unit tests
-$ npm run test
-
-# e2e tests
-$ npm run test:e2e
-
-# test coverage
-$ npm run test:cov
-```
+The e2e suite boots the real `AppModule` and exercises health, registration/login,
+profile updates, flight search, seat listing, booking, double-booking rejection, payment,
+cancellation/refund, admin authorization, and booking ownership. It creates records with
+an `e2e-` email prefix and removes them afterwards.
 
 ## Deployment
 
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
+The planned stack is Render (API) with managed PostgreSQL (Railway), behind HTTPS.
 
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
+1. Create the PostgreSQL database and set `DATABASE_URL`.
+2. On Render, use build command `npm ci && npm run build` and start command
+   `npm run prisma:deploy && npm run start:prod`.
+3. Set `NODE_ENV=production`, a 32+ character `JWT_SECRET`, and `CORS_ORIGINS` to the
+   exact frontend origin (for example `https://airlink.example.com`).
+4. Seed once against the production database with `npm run prisma:seed`.
+5. Terminate TLS at the proxy and enable HSTS there. Keep Swagger closed in production
+   unless `SWAGGER_ENABLED=true` is intended.
 
-```bash
-$ npm install -g @nestjs/mau
-$ mau deploy
+Production installs must include dev dependencies during the build, because the build
+uses `@nestjs/cli`, and migrations/seed use `prisma` and `tsx`.
+
+## Project structure
+
+```text
+backend/
+├── prisma/            # schema, migrations, seed data
+├── src/
+│   ├── auth/          # register, login, guards, roles decorator
+│   ├── users/         # profile and admin user routes
+│   ├── airports/
+│   ├── airlines/
+│   ├── aircrafts/
+│   ├── flights/
+│   ├── flight-seats/
+│   ├── bookings/      # bookings, payments, admin dashboard
+│   ├── prisma/        # PrismaService
+│   ├── generated/     # generated Prisma Client (gitignored)
+│   ├── app.module.ts
+│   └── main.ts
+├── test/              # e2e tests
+└── package.json
 ```
 
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
+## Further reading
 
-## Observability
-
-In production applications, observability is essential for understanding how your system behaves, detecting issues early, and maintaining reliable performance.
-
-[NestJS Observe](https://observe.nestjs.com) automatically instruments your NestJS application, giving you deep visibility into your system with minimal setup:
-
-- **Distributed tracing:** Follow requests across services and understand how they flow through your system.
-- **Waterfall analysis:** Visualize request execution and identify slow operations, bottlenecks, and unexpected delays.
-- **Performance analysis:** Analyze application performance in real time and quickly pinpoint areas that need optimization.
-- **Metrics:** Track key application and infrastructure metrics to understand system health and performance trends.
-- **Logging:** Centralize and correlate logs with traces and other telemetry to make debugging easier.
-- **Error tracking:** Detect errors quickly and investigate their root causes with the surrounding context.
-- **SLA monitoring:** Track service-level objectives and identify when your application is approaching or exceeding defined thresholds.
-- **Alarms and alerts:** Set up alerts for critical errors, performance degradation, SLA violations, and other anomalies so your team can react quickly.
-
-To add it to this project, run this and approve the code it prints at [observe.nestjs.com/link](https://observe.nestjs.com/link) - signing up for free if you have no account:
-
-```bash
-$ npx @nestjs/observe link
-```
-
-It installs `@nestjs/observe`, wires it into `AppModule` and `main.ts`, and writes the app key and secret into `.env`, which every `nest start` script (`start`, `start:dev`, `start:debug`) then loads. In production, set `OBSERVE_APP_KEY` and `OBSERVE_APP_SECRET` in the environment instead.
-
-Or do it by hand:
-
-```bash
-$ npm install @nestjs/observe
-```
-
-Then follow the [setup guide](https://docs.nestjs.com/observability/sdk) - it takes a single import and an app key.
-
-The free plan needs no payment details and covers 300,000 events a month. You can also browse the [live demo](https://www.observe-demo.nestjs.com/dashboard) first - the whole dashboard over a busy service's data, with nothing to install.
-
-## Resources
-
-Check out a few resources that may come in handy when working with NestJS:
-
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
-- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
-- Auto-instrument your application with [NestJS Observe](https://observe.nestjs.com). Distributed tracing, metrics, and logging made easy. Error tracking and performance monitoring for your NestJS applications.
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
-- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
-- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
-
-## Support
-
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
-
-## Stay in touch
-
-- Author - [Kamil Myśliwiec](https://twitter.com/kammysliwiec)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
-
-## License
-
-Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+- [NestJS documentation](https://docs.nestjs.com)
+- [Prisma 7 documentation](https://www.prisma.io/docs)
+- [Swagger/OpenAPI in NestJS](https://docs.nestjs.com/openapi/introduction)
