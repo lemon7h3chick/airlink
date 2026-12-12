@@ -7,6 +7,7 @@ import {
   Post,
   UseGuards,
 } from '@nestjs/common';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { UserRole } from '../generated/prisma/enums';
 import { AuthGuard } from '../auth/guards/auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
@@ -16,6 +17,8 @@ import { CreateAirlineDto } from './dto/create-airline.dto';
 import { UpdateAirlineDto } from './dto/update-airline.dto';
 
 @Controller('admin/airlines')
+@ApiTags('Admin Airlines')
+@ApiBearerAuth('bearer')
 @Roles([UserRole.ADMIN])
 @UseGuards(AuthGuard, RolesGuard)
 export class AdminAirlinesController {

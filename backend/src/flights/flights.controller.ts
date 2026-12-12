@@ -1,8 +1,10 @@
 import { Controller, Get, Param, ParseIntPipe, Query } from '@nestjs/common';
+import { ApiTags } from '@nestjs/swagger';
 import { FlightsService } from './flights.service';
 import { SearchFlightsDto } from './dto/search-flights.dto';
 
 @Controller('flights')
+@ApiTags('Flights')
 export class FlightsController {
   constructor(private readonly flightsService: FlightsService) {}
 
