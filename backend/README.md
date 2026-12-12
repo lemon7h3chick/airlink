@@ -25,6 +25,21 @@
 
 [Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
 
+## AirLink backend setup
+
+Copy `.env.example` to `.env` and set `DATABASE_URL` and `JWT_SECRET` for your local environment. Keep `.env` private; only commit `.env.example` with placeholder values.
+
+Apply local database migrations and seed the demo records with:
+
+```bash
+npx prisma migrate dev --config prisma7.config.ts
+npx prisma db seed --config prisma7.config.ts
+```
+
+Start the API with `npm run start:dev`. The default API base is `http://localhost:3000/api`; Swagger UI is at `http://localhost:3000/api/docs` in development.
+
+Production must provide `DATABASE_URL`, a `JWT_SECRET` of at least 32 characters, and `CORS_ORIGINS` containing the exact frontend origin or comma-separated origins. Set `NODE_ENV=production`. Swagger is disabled in production unless `SWAGGER_ENABLED=true`; enabling it exposes the API documentation publicly.
+
 ## Project setup
 
 ```bash

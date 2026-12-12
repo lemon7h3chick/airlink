@@ -7,6 +7,7 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { AuthGuard } from '../auth/guards/auth.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { RolesGuard } from '../auth/guards/roles.guard';
@@ -15,6 +16,8 @@ import { AdminBookingsQueryDto } from './dto/admin-bookings-query.dto';
 import { BookingsService } from './bookings.service';
 
 @Controller('admin/bookings')
+@ApiTags('Admin Bookings')
+@ApiBearerAuth('bearer')
 @UseGuards(AuthGuard, RolesGuard)
 @Roles([UserRole.ADMIN])
 export class AdminBookingsController {
@@ -32,6 +35,8 @@ export class AdminBookingsController {
 }
 
 @Controller('admin/dashboard')
+@ApiTags('Admin Dashboard')
+@ApiBearerAuth('bearer')
 @UseGuards(AuthGuard, RolesGuard)
 @Roles([UserRole.ADMIN])
 export class AdminDashboardController {
