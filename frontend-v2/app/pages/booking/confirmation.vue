@@ -89,8 +89,14 @@ onMounted(async () => {
         </li>
       </ul>
     </section>
-    <p>
+    <p class="booking-actions">
       <NuxtLink to="/my-bookings" class="btn btn-light">View my trips</NuxtLink>
     </p>
   </div>
 </template>
+
+<style scoped>
+.booking-actions {
+  margin-top: 24px;
+}
+</style>

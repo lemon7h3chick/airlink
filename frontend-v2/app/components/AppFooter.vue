@@ -3,8 +3,8 @@
     <div class="container footer-inner">
       <div class="footer-brand-group">
         <NuxtLink to="/" class="brand"
-          ><span class="brand-mark">✈</span
-          ><span>air<span>link</span></span></NuxtLink
+          ><img class="brand-mark" src="/images/airlink-logo.png" alt="" />
+          <span>air<span>link</span></span></NuxtLink
         >
         <p>Closer to the places and people that matter.</p>
       </div>

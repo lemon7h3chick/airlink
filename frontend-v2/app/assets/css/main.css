@@ -101,14 +101,11 @@ button:disabled {
   letter-spacing: 0.18em;
 }
 .brand-mark {
-  display: grid;
-  place-items: center;
+  display: block;
   width: 39px;
   height: 39px;
   border-radius: 8px;
-  background: var(--blue);
-  color: white;
-  font-size: 19px;
+  object-fit: cover;
 }
 nav {
   display: flex;
@@ -329,7 +326,6 @@ textarea:focus {
 .footer .brand-mark {
   width: 32px;
   height: 32px;
-  font-size: 16px;
 }
 .footer p {
   margin: 6px 0 0;

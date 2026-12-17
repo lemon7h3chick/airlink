@@ -35,7 +35,7 @@ const hasPromo = computed(
 <template>
   <article class="flight-card">
     <div class="airline">
-      <span class="airline-logo" aria-hidden="true">✈</span>
+      <span class="airline-logo" aria-hidden="true"><PlaneIcon /></span>
       <div>
         <b>{{
           flight.airline?.name || flight.airlineName || "AirLink Airways"
@@ -52,7 +52,7 @@ const hasPromo = computed(
         }}</small>
       </div>
       <div class="flight-line">
-        <span>✈</span><i></i><small>Direct flight</small>
+        <PlaneIcon class="flight-icon" /><i></i><small>Direct flight</small>
       </div>
       <div>
         <strong>{{
@@ -80,6 +80,35 @@ const hasPromo = computed(
 </template>
 
 <style scoped>
+.airline-logo {
+  display: grid;
+  place-items: center;
+  flex: 0 0 40px;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--mist);
+  color: var(--blue);
+  font-size: 1.25rem;
+}
+.flight-line {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 38px;
+  color: var(--blue);
+}
+.flight-line i {
+  flex: 1;
+  border-top: 1px solid var(--sky);
+}
+.flight-line small {
+  white-space: nowrap;
+  font-size: 0.68rem;
+}
+.flight-icon {
+  font-size: 0.85rem;
+}
 .promo-caption {
   display: block;
   color: var(--green);

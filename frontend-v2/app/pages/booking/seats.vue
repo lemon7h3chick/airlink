@@ -609,6 +609,9 @@ function toggle(seat: FlightSeat) {
 }
 .seat-button {
   position: relative;
+  transition:
+    box-shadow 0.16s ease,
+    transform 0.16s ease;
   display: grid;
   place-items: center;
   min-height: 39px;
@@ -635,9 +638,13 @@ function toggle(seat: FlightSeat) {
   border: 2px solid var(--green);
 }
 .seat-button.selected {
-  background: var(--blue);
-  border-color: var(--blue);
+  background: var(--green);
+  border-color: var(--green);
   color: white;
+}
+.seat-button:not(:disabled):hover {
+  box-shadow: var(--shadow-hover);
+  transform: translateY(-2px);
 }
 .seat-button.assigned {
   outline: 2px solid var(--muted);

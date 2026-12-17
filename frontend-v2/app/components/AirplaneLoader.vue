@@ -5,7 +5,7 @@ defineProps<{ label?: string }>();
 <template>
   <span class="airplane-loader" :role="label ? 'status' : undefined">
     <span class="orbit" aria-hidden="true">
-      <span class="flight-path"><span class="airplane">✈︎</span></span>
+      <span class="flight-path"><PlaneIcon class="airplane" /></span>
     </span>
     <span v-if="label">{{ label }}</span>
   </span>
@@ -36,9 +36,7 @@ defineProps<{ label?: string }>();
   position: absolute;
   top: 0;
   left: 50%;
-  font:
-    1em/1 system-ui,
-    sans-serif;
+  font-size: 1em;
   transform: translate(-50%, -50%) rotate(25deg);
 }
 @keyframes airplane-orbit {

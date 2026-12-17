@@ -13,8 +13,8 @@ const isAdmin = computed(() =>
   <header class="topbar">
     <div class="nav-wrap">
       <NuxtLink :to="isAdmin ? '/admin' : '/'" class="brand"
-        ><span class="brand-mark">✈</span
-        ><span>air<span>link</span><small>FLY CLOSER</small></span></NuxtLink
+        ><img class="brand-mark" src="/images/airlink-logo.png" alt="" />
+        <span>air<span>link</span><small>FLY CLOSER</small></span></NuxtLink
       ><button
         class="mobile-toggle"
         :aria-expanded="open"
