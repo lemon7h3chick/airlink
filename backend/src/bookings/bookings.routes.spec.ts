@@ -1,9 +1,11 @@
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 import request from 'supertest';
 import { UserRole } from '../generated/prisma/enums';
 import { AuthGuard } from '../auth/guards/auth.guard';
+import { RolesGuard } from '../auth/guards/roles.guard';
 import { BookingsController } from './bookings.controller';
 import { PaymentsController } from './payments.controller';
 import { BookingsService } from './bookings.service';
@@ -24,6 +26,7 @@ describe('Booking routes', () => {
     cancel.mockReset().mockResolvedValue({ id: 1 });
     pay.mockReset().mockResolvedValue({ id: 1, status: 'COMPLETED' });
     verify.mockReset().mockImplementation((token: string) => {
+      if (token === 'admin-token') return { sub: 1, role: UserRole.ADMIN };
       if (token === 'passenger-token')
         return { sub: 42, role: UserRole.PASSENGER };
       throw new Error('Invalid test token');
@@ -32,6 +35,8 @@ describe('Booking routes', () => {
       controllers: [BookingsController, PaymentsController],
       providers: [
         AuthGuard,
+        RolesGuard,
+        Reflector,
         { provide: JwtService, useValue: { verify } },
         {
           provide: BookingsService,
@@ -59,6 +64,27 @@ describe('Booking routes', () => {
       .send({ flightId: 1, passengers: [] })
       .expect(401);
     expect(create).not.toHaveBeenCalled();
+  });
+
+  it('blocks admins from passenger booking and payment routes', async () => {
+    await request(app.getHttpServer())
+      .get('/api/bookings/me')
+      .set('Authorization', 'Bearer admin-token')
+      .expect(403);
+    await request(app.getHttpServer())
+      .post('/api/bookings')
+      .set('Authorization', 'Bearer admin-token')
+      .send({ flightId: 7, passengers: [] })
+      .expect(403);
+    await request(app.getHttpServer())
+      .post('/api/payments')
+      .set('Authorization', 'Bearer admin-token')
+      .send({ bookingId: 5, method: 'CARD' })
+      .expect(403);
+
+    expect(findMine).not.toHaveBeenCalled();
+    expect(create).not.toHaveBeenCalled();
+    expect(pay).not.toHaveBeenCalled();
   });
 
   it('takes the booking owner from JWT sub and validates passenger input', async () => {

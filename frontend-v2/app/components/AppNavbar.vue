@@ -12,7 +12,7 @@ const isAdmin = computed(() =>
 <template>
   <header class="topbar">
     <div class="nav-wrap">
-      <NuxtLink to="/" class="brand"
+      <NuxtLink :to="isAdmin ? '/admin' : '/'" class="brand"
         ><span class="brand-mark">✈</span
         ><span>air<span>link</span><small>FLY CLOSER</small></span></NuxtLink
       ><button
@@ -24,8 +24,8 @@ const isAdmin = computed(() =>
         ☰
       </button>
       <nav :class="{ shown: open }">
-        <NuxtLink to="/">Find flights</NuxtLink
-        ><NuxtLink to="/my-bookings">My trips</NuxtLink
+        <NuxtLink v-if="!isAdmin" to="/">Find flights</NuxtLink
+        ><NuxtLink v-if="!isAdmin" to="/my-bookings">My trips</NuxtLink
         ><NuxtLink v-if="isAdmin" to="/admin">Admin</NuxtLink
         ><template v-if="store.user"
           ><NuxtLink to="/profile" @click="open = false">{{

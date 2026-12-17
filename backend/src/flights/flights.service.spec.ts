@@ -12,9 +12,11 @@ import { UpdateFlightDto } from './dto/update-flight.dto';
 
 describe('FlightsService', () => {
   const findMany = jest.fn();
+  const findFlight = jest.fn();
   const findAircraft = jest.fn();
   const createFlight = jest.fn();
   const createSeats = jest.fn();
+  const transaction = jest.fn();
   const tx = {
     flight: { create: createFlight },
     flightSeat: { createMany: createSeats },
@@ -22,9 +24,9 @@ describe('FlightsService', () => {
   const update = jest.fn();
   const deleteFlight = jest.fn();
   const prisma = {
-    flight: { findMany, update, delete: deleteFlight },
+    flight: { findMany, findUnique: findFlight, update, delete: deleteFlight },
     aircraft: { findUnique: findAircraft },
-    $transaction: jest.fn(),
+    $transaction: transaction,
   } as unknown as PrismaService;
   let service: FlightsService;
 
@@ -49,17 +51,18 @@ describe('FlightsService', () => {
 
   beforeEach(() => {
     findMany.mockReset();
-    findAircraft
+    findFlight
       .mockReset()
-      .mockResolvedValue({
-        seatCapacity: 120,
-        cabinLayout: AircraftCabinLayout.ECONOMY_ONLY,
-      });
+      .mockResolvedValue({ status: FlightStatus.SCHEDULED });
+    findAircraft.mockReset().mockResolvedValue({
+      seatCapacity: 120,
+      cabinLayout: AircraftCabinLayout.ECONOMY_ONLY,
+    });
     createFlight.mockReset().mockResolvedValue(flight);
     createSeats.mockReset().mockResolvedValue({ count: 120 });
     update.mockReset();
     deleteFlight.mockReset();
-    (prisma.$transaction as jest.Mock)
+    transaction
       .mockReset()
       .mockImplementation((callback: (value: typeof tx) => unknown) =>
         callback(tx),
@@ -87,6 +90,19 @@ describe('FlightsService', () => {
       },
     ]);
     expect(findMany).toHaveBeenCalledTimes(1);
+  });
+
+  it('returns every flight for admin management, including past and cancelled records', async () => {
+    const records = [
+      { ...flight, departureAt: new Date('2020-01-01T00:00:00.000Z') },
+      { ...flight, id: 2, status: FlightStatus.CANCELLED },
+    ];
+    findMany.mockResolvedValue(records);
+
+    await expect(service.findAllForAdmin()).resolves.toBe(records);
+    expect(findMany).toHaveBeenCalledWith({
+      orderBy: { departureAt: 'asc' },
+    });
   });
 
   it('filters by airport codes and Manila departure date, and applies passenger seat counts', async () => {
@@ -190,6 +206,45 @@ describe('FlightsService', () => {
     });
   });
 
+  it.each([
+    [FlightStatus.SCHEDULED, FlightStatus.BOARDING],
+    [FlightStatus.BOARDING, FlightStatus.DEPARTED],
+    [FlightStatus.DEPARTED, FlightStatus.ARRIVED],
+  ])('allows flight status to advance from %s to %s', async (current, next) => {
+    findFlight.mockResolvedValue({ status: current });
+    update.mockResolvedValue({ ...flight, status: next });
+
+    await expect(service.update(1, { status: next })).resolves.toEqual({
+      ...flight,
+      status: next,
+    });
+  });
+
+  it.each([
+    [FlightStatus.SCHEDULED, FlightStatus.DEPARTED],
+    [FlightStatus.BOARDING, FlightStatus.SCHEDULED],
+    [FlightStatus.DEPARTED, FlightStatus.CANCELLED],
+    [FlightStatus.ARRIVED, FlightStatus.BOARDING],
+    [FlightStatus.CANCELLED, FlightStatus.SCHEDULED],
+  ])('rejects flight status change from %s to %s', async (current, next) => {
+    findFlight.mockResolvedValue({ status: current });
+
+    await expect(service.update(1, { status: next })).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
+    expect(update).not.toHaveBeenCalled();
+    expect(transaction).not.toHaveBeenCalled();
+  });
+
+  it('maps a missing flight during status change to not found', async () => {
+    findFlight.mockResolvedValue(null);
+
+    await expect(
+      service.update(1, { status: FlightStatus.BOARDING }),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    expect(update).not.toHaveBeenCalled();
+  });
+
   it('rejects an empty update without calling Prisma', async () => {
     await expect(service.update(1, {})).rejects.toBeInstanceOf(
       BadRequestException,
@@ -228,6 +283,7 @@ describe('FlightsService', () => {
     await expect(service.delete(1)).rejects.toBeInstanceOf(NotFoundException);
   });
   it('cancels linked bookings and refunds demo payments with the flight in one transaction', async () => {
+    findFlight.mockResolvedValue({ status: FlightStatus.BOARDING });
     const tx = {
       flight: {
         update: jest

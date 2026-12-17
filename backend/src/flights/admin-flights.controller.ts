@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Delete,
+  Get,
   Param,
   ParseIntPipe,
   Patch,
@@ -24,6 +25,11 @@ import { UpdateFlightDto } from './dto/update-flight.dto';
 @UseGuards(AuthGuard, RolesGuard)
 export class AdminFlightsController {
   constructor(private readonly flightsService: FlightsService) {}
+
+  @Get()
+  findAll() {
+    return this.flightsService.findAllForAdmin();
+  }
 
   @Post()
   create(@Body() data: CreateFlightDto) {

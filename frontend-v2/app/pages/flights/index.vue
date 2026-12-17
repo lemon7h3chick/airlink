@@ -62,6 +62,8 @@ const filtered = computed(() =>
 );
 onMounted(async () => {
   store.hydrate();
+  if (String(store.user?.role || "").toUpperCase() === "ADMIN")
+    return navigateTo("/admin");
   store.search = {
     origin: String(route.query.origin || "MNL"),
     destination: String(route.query.destination || "CEB"),

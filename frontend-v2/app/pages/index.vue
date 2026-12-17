@@ -142,6 +142,8 @@ let airportById = new Map<number, Airport>();
 
 onMounted(async () => {
   store.hydrate();
+  if (String(store.user?.role || "").toUpperCase() === "ADMIN")
+    return navigateTo("/admin");
   try {
     const [airportRows, airlineRows] = await Promise.all([
       api.request<Airport[]>("/airports", { timeout: 4500 }),

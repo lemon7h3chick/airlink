@@ -28,7 +28,13 @@ const passengerInclude = {
 const bookingInclude = {
   passengers: passengerInclude,
   tickets: {
-    include: { flight: true, flightSeat: true, passenger: passengerInclude },
+    include: {
+      flight: {
+        include: { origin: true, destination: true, airline: true },
+      },
+      flightSeat: true,
+      passenger: passengerInclude,
+    },
   },
   payment: true,
 } satisfies Prisma.BookingInclude;

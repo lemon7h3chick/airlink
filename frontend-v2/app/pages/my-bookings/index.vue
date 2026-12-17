@@ -12,6 +12,8 @@ const error = ref("");
 onMounted(async () => {
   store.hydrate();
   if (!store.user) return navigateTo("/login");
+  if (String(store.user.role).toUpperCase() === "ADMIN")
+    return navigateTo("/admin");
   await load();
 });
 

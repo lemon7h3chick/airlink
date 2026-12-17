@@ -1,20 +1,34 @@
 <script setup lang="ts">
 import { useAirlinkStore } from "~/stores/airlink";
+import { apiError } from "~/utils/airlinkBookings";
+import { matchesSearch } from "~/utils/matchesSearch";
 
 const store = useAirlinkStore();
 const api = useAirlinkApi();
 const airlines = ref<any[]>([]);
 const error = ref("");
+const loadError = ref("");
 const notice = ref("");
+const loading = ref(true);
 const busy = ref(false);
+const search = ref("");
 const editingCode = ref("");
 const form = reactive({ code: "", name: "", logoUrl: "" });
+const filteredAirlines = computed(() =>
+  airlines.value.filter((airline) =>
+    matchesSearch(search.value, [airline.name, airline.code]),
+  ),
+);
 
 async function load() {
+  loading.value = true;
+  loadError.value = "";
   try {
     airlines.value = await api.request<any[]>("/airlines");
-  } catch (cause: any) {
-    error.value = cause?.data?.message || "Could not load airline records.";
+  } catch (cause) {
+    loadError.value = apiError(cause, "Could not load airline records.");
+  } finally {
+    loading.value = false;
   }
 }
 onMounted(() => {
@@ -90,6 +104,12 @@ async function remove(airline: any) {
       <AdminNav />
       <section class="admin-content">
         <p v-if="error" class="error" role="alert">{{ error }}</p>
+        <p v-if="loadError" class="error" role="alert">
+          {{ loadError }}
+          <button type="button" class="btn btn-light" @click="load">
+            Retry
+          </button>
+        </p>
         <p v-if="notice" class="notice" role="status">{{ notice }}</p>
         <form class="panel form-stack admin-form" @submit.prevent="save">
           <div>
@@ -125,8 +145,7 @@ async function remove(airline: any) {
             <button class="btn btn-primary" :disabled="busy">
               {{
                 busy ? "Saving…" : editingCode ? "Save changes" : "Add airline"
-              }}</button
-            ><button
+              }}</button><button
               v-if="editingCode"
               type="button"
               class="btn btn-light"
@@ -136,7 +155,15 @@ async function remove(airline: any) {
             </button>
           </div>
         </form>
-        <div class="table-wrap">
+        <label
+          v-if="!loading && !loadError && airlines.length"
+          class="field admin-search"
+        >
+          Search airlines
+          <input v-model="search" type="search" placeholder="Name or code" />
+        </label>
+        <AirplaneLoader v-if="loading" label="Loading airlines…" />
+        <div v-else-if="!loadError" class="table-wrap">
           <table>
             <thead>
               <tr>
@@ -146,7 +173,7 @@ async function remove(airline: any) {
               </tr>
             </thead>
             <tbody>
-              <tr v-for="airline in airlines" :key="airline.id">
+              <tr v-for="airline in filteredAirlines" :key="airline.id">
                 <td>{{ airline.name }}</td>
                 <td>
                   <span class="code-pill">{{ airline.code }}</span>
@@ -159,8 +186,14 @@ async function remove(airline: any) {
                   </button>
                 </td>
               </tr>
-              <tr v-if="!airlines.length">
-                <td colspan="3" class="empty">No airline records found.</td>
+              <tr v-if="!filteredAirlines.length">
+                <td colspan="3" class="empty">
+                  {{
+                    airlines.length
+                      ? "No airlines match your search."
+                      : "No airline records found."
+                  }}
+                </td>
               </tr>
             </tbody>
           </table>

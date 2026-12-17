@@ -40,6 +40,8 @@ const hasDraft = computed(
 onMounted(async () => {
   store.hydrate();
   if (!store.user) return navigateTo("/login?next=/booking/passengers");
+  if (String(store.user.role).toUpperCase() === "ADMIN")
+    return navigateTo("/admin");
   if (bookingId) {
     await loadBooking();
   } else if (!hasDraft.value) {

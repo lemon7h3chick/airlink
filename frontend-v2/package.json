@@ -6,7 +6,8 @@
     "build": "nuxt build",
     "dev": "nuxt dev --host 0.0.0.0 --port 3002",
     "generate": "nuxt generate",
-    "preview": "nuxt preview"
+    "preview": "nuxt preview",
+    "test": "node --experimental-strip-types --test test/*.test.ts"
   },
   "dependencies": {
     "@pinia/nuxt": "^0.11.2",

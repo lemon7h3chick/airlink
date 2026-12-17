@@ -18,7 +18,15 @@ export type Booking = {
       lastName: string;
       guardianPassenger?: { firstName: string; lastName: string } | null;
     };
-    flight: { flightNumber: string; departureAt: string };
+    flight: {
+      flightNumber: string;
+      departureAt: string;
+      arrivalAt: string;
+      status: string;
+      airline: { name: string; code: string };
+      origin: { city: string; code: string };
+      destination: { city: string; code: string };
+    };
   }>;
   payment: { method: PaymentMethod; status: string } | null;
   user?: { fullName: string; email: string };

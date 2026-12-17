@@ -10,7 +10,10 @@ import {
 } from '@nestjs/common';
 import { Request } from 'express';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { UserRole } from '../generated/prisma/enums';
 import { AuthGuard } from '../auth/guards/auth.guard';
+import { Roles } from '../auth/decorators/roles.decorator';
+import { RolesGuard } from '../auth/guards/roles.guard';
 import { CreateBookingDto } from './dto/create-booking.dto';
 import { BookingsService } from './bookings.service';
 import { BookingRequestUser } from './booking-user.type';
@@ -21,7 +24,8 @@ type AuthenticatedRequest = Request & { user: BookingRequestUser };
 @Controller('bookings')
 @ApiTags('Bookings')
 @ApiBearerAuth('bearer')
-@UseGuards(AuthGuard)
+@Roles([UserRole.PASSENGER])
+@UseGuards(AuthGuard, RolesGuard)
 export class BookingsController {
   constructor(private readonly bookingsService: BookingsService) {}
 

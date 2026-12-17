@@ -122,6 +122,8 @@ onMounted(() => {
       path: "/login",
       query: { next: "/booking/passengers" },
     });
+  if (String(store.user.role).toUpperCase() === "ADMIN")
+    return navigateTo("/admin");
   if (!store.selectedFlight) return navigateTo("/");
   if (store.passengers.length !== store.search.passengers)
     return navigateTo("/booking/passengers");

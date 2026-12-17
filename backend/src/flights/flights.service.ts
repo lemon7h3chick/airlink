@@ -20,6 +20,12 @@ import {
 export class FlightsService {
   constructor(private readonly prisma: PrismaService) {}
 
+  async findAllForAdmin() {
+    return this.prisma.flight.findMany({
+      orderBy: { departureAt: 'asc' },
+    });
+  }
+
   async findAll(query: SearchFlightsDto = {}) {
     const where: Prisma.FlightWhereInput = {};
     if (query.origin) where.origin = { code: query.origin.toUpperCase() };
@@ -131,6 +137,37 @@ export class FlightsService {
   async update(id: number, data: UpdateFlightDto) {
     if (!data || !Object.values(data).some((value) => value !== undefined))
       throw new BadRequestException('Provide at least one field to update');
+
+    if (data.status !== undefined) {
+      const flight = await this.prisma.flight.findUnique({
+        where: { id },
+        select: { status: true },
+      });
+      if (!flight)
+        throw new NotFoundException(`Flight with ID "${id}" was not found`);
+
+      const allowedNextStatuses: Record<FlightStatus, FlightStatus[]> = {
+        [FlightStatus.SCHEDULED]: [
+          FlightStatus.BOARDING,
+          FlightStatus.CANCELLED,
+        ],
+        [FlightStatus.BOARDING]: [
+          FlightStatus.DEPARTED,
+          FlightStatus.CANCELLED,
+        ],
+        [FlightStatus.DEPARTED]: [FlightStatus.ARRIVED],
+        [FlightStatus.ARRIVED]: [],
+        [FlightStatus.CANCELLED]: [],
+      };
+      if (
+        flight.status !== data.status &&
+        !allowedNextStatuses[flight.status].includes(data.status)
+      ) {
+        throw new BadRequestException(
+          `Flight status cannot change from ${flight.status} to ${data.status}`,
+        );
+      }
+    }
 
     try {
       if (data.status !== FlightStatus.CANCELLED)

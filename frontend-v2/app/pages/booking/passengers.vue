@@ -340,6 +340,8 @@ onMounted(async () => {
       path: "/login",
       query: { next: "/booking/passengers" },
     });
+  if (String(store.user.role).toUpperCase() === "ADMIN")
+    return navigateTo("/admin");
   if (!store.selectedFlight) return navigateTo("/");
   const saved = store.passengers;
   passengers.value = saved.length

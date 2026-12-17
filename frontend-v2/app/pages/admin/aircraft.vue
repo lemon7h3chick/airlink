@@ -1,13 +1,18 @@
 <script setup lang="ts">
 import { useAirlinkStore } from "~/stores/airlink";
+import { apiError } from "~/utils/airlinkBookings";
+import { matchesSearch } from "~/utils/matchesSearch";
 
 const store = useAirlinkStore();
 const api = useAirlinkApi();
 const aircraft = ref<any[]>([]);
 const airlines = ref<any[]>([]);
 const error = ref("");
+const loadError = ref("");
 const notice = ref("");
+const loading = ref(true);
 const busy = ref(false);
+const search = ref("");
 const editingRegistration = ref("");
 const form = reactive({
   registration: "",
@@ -21,9 +26,21 @@ const layoutDescriptions: Record<string, string> = {
   ECONOMY_BUSINESS: "96 Economy · 24 Business",
   ALL_CLASSES: "90 Economy · 24 Business · 6 First",
 };
+const filteredAircraft = computed(() =>
+  aircraft.value.filter((plane) =>
+    matchesSearch(search.value, [
+      plane.model,
+      plane.registration,
+      plane.cabinLayout,
+      airlines.value.find((airline) => airline.id === plane.airlineId)?.name,
+      airlines.value.find((airline) => airline.id === plane.airlineId)?.code,
+    ]),
+  ),
+);
 
 async function load() {
-  error.value = "";
+  loading.value = true;
+  loadError.value = "";
   try {
     [aircraft.value, airlines.value] = await Promise.all([
       api.request<any[]>("/aircrafts"),
@@ -31,8 +48,10 @@ async function load() {
     ]);
     if (!form.airlineId && airlines.value.length)
       form.airlineId = airlines.value[0].id;
-  } catch (cause: any) {
-    error.value = cause?.data?.message || "Could not load aircraft records.";
+  } catch (cause) {
+    loadError.value = apiError(cause, "Could not load aircraft records.");
+  } finally {
+    loading.value = false;
   }
 }
 
@@ -125,6 +144,12 @@ async function remove(plane: any) {
           120-seat plane has 20 rows with a center aisle.
         </p>
         <p v-if="error" class="error" role="alert">{{ error }}</p>
+        <p v-if="loadError" class="error" role="alert">
+          {{ loadError }}
+          <button type="button" class="btn btn-light" @click="load">
+            Retry
+          </button>
+        </p>
         <p v-if="notice" class="notice" role="status">{{ notice }}</p>
 
         <form class="panel form-stack aircraft-form" @submit.prevent="save">
@@ -192,7 +217,7 @@ async function remove(plane: any) {
             <button
               type="submit"
               class="btn btn-primary"
-              :disabled="busy || !airlines.length"
+              :disabled="busy || loading || !airlines.length"
             >
               {{
                 busy
@@ -200,8 +225,7 @@ async function remove(plane: any) {
                   : editingRegistration
                     ? "Save changes"
                     : "Add aircraft"
-              }}</button
-            ><button
+              }}</button><button
               v-if="editingRegistration"
               type="button"
               class="btn btn-light"
@@ -212,7 +236,20 @@ async function remove(plane: any) {
           </div>
         </form>
 
-        <div class="table-wrap aircraft-table">
+        <label
+          v-if="!loading && !loadError && aircraft.length"
+          class="field admin-search"
+        >
+          Search aircraft
+          <input
+            v-model="search"
+            type="search"
+            placeholder="Model, registration, airline, or cabin"
+          />
+        </label>
+
+        <AirplaneLoader v-if="loading" label="Loading aircraft…" />
+        <div v-else-if="!loadError" class="table-wrap aircraft-table">
           <table>
             <thead>
               <tr>
@@ -224,10 +261,11 @@ async function remove(plane: any) {
               </tr>
             </thead>
             <tbody>
-              <tr v-for="plane in aircraft" :key="plane.id">
+              <tr v-for="plane in filteredAircraft" :key="plane.id">
                 <td>
-                  <strong>{{ plane.model }}</strong
-                  ><small>{{ plane.registration }}</small>
+                  <strong>{{ plane.model }}</strong><small>{{
+                    plane.registration
+                  }}</small>
                 </td>
                 <td>
                   {{
@@ -259,8 +297,14 @@ async function remove(plane: any) {
                   </button>
                 </td>
               </tr>
-              <tr v-if="!aircraft.length">
-                <td colspan="5" class="empty">No aircraft records found.</td>
+              <tr v-if="!filteredAircraft.length">
+                <td colspan="5" class="empty">
+                  {{
+                    aircraft.length
+                      ? "No aircraft match your search."
+                      : "No aircraft records found."
+                  }}
+                </td>
               </tr>
             </tbody>
           </table>

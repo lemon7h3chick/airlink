@@ -13,6 +13,7 @@ describe('Flights routes', () => {
   let app: INestApplication;
 
   const findAll = jest.fn();
+  const findAllForAdmin = jest.fn();
   const findOne = jest.fn();
   const create = jest.fn();
   const update = jest.fn();
@@ -37,6 +38,7 @@ describe('Flights routes', () => {
 
   beforeEach(async () => {
     findAll.mockReset().mockResolvedValue([flight]);
+    findAllForAdmin.mockReset().mockResolvedValue([flight]);
     findOne.mockReset().mockResolvedValue(flight);
     create.mockReset().mockResolvedValue(flight);
     update.mockReset().mockResolvedValue(flight);
@@ -54,7 +56,14 @@ describe('Flights routes', () => {
       .overrideProvider(PrismaService)
       .useValue({})
       .overrideProvider(FlightsService)
-      .useValue({ findAll, findOne, create, update, delete: deleteFlight })
+      .useValue({
+        findAll,
+        findAllForAdmin,
+        findOne,
+        create,
+        update,
+        delete: deleteFlight,
+      })
       .overrideProvider(JwtService)
       .useValue({ verify })
       .compile();
@@ -82,6 +91,25 @@ describe('Flights routes', () => {
       .expect([flight]);
 
     expect(findAll).toHaveBeenCalledTimes(1);
+  });
+
+  it('returns all flight records from the admin route', async () => {
+    await request(app.getHttpServer())
+      .get('/api/admin/flights')
+      .set('Authorization', 'Bearer admin-token')
+      .expect(200)
+      .expect([flight]);
+
+    expect(findAllForAdmin).toHaveBeenCalledTimes(1);
+  });
+
+  it('denies non-admin users from the admin flight list', async () => {
+    await request(app.getHttpServer())
+      .get('/api/admin/flights')
+      .set('Authorization', 'Bearer passenger-token')
+      .expect(403);
+
+    expect(findAllForAdmin).not.toHaveBeenCalled();
   });
 
   it('passes validated search filters to the service', async () => {
