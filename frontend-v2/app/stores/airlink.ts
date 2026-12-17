@@ -40,6 +40,9 @@ export const useAirlinkStore = defineStore("airlink-v2", {
       passengers: 1,
     } as Search,
     selectedFlight: null as any,
+    flightSort: "price" as "price" | "time",
+    flightTimeBands: [] as string[],
+    returnToFlightSearch: false,
     passengers: [] as any[],
     selectedSeats: [] as FlightSeat[],
     preserveTravelersOnFlightChange: false,
@@ -61,6 +64,14 @@ export const useAirlinkStore = defineStore("airlink-v2", {
         if (draft?.selectedFlight) this.selectedFlight = draft.selectedFlight;
         if (Array.isArray(draft?.selectedSeats))
           this.selectedSeats = draft.selectedSeats;
+        if (draft?.flightSort === "price" || draft?.flightSort === "time")
+          this.flightSort = draft.flightSort;
+        if (Array.isArray(draft?.flightTimeBands))
+          this.flightTimeBands = draft.flightTimeBands.filter(
+            (band: unknown): band is string => typeof band === "string",
+          );
+        if (draft?.returnToFlightSearch === true)
+          this.returnToFlightSearch = true;
       } catch {
         localStorage.removeItem(bookingDraftKey);
       }
@@ -73,6 +84,9 @@ export const useAirlinkStore = defineStore("airlink-v2", {
           search: this.search,
           selectedFlight: this.selectedFlight,
           selectedSeats: this.selectedSeats,
+          flightSort: this.flightSort,
+          flightTimeBands: this.flightTimeBands,
+          returnToFlightSearch: this.returnToFlightSearch,
         }),
       );
     },

@@ -287,6 +287,16 @@ function removeTraveler(index: number) {
   ensureAdultCompanion();
   error.value = "";
 }
+function backToFlightResults() {
+  store.search.passengers = passengers.value.length;
+  store.passengers = passengers.value.map((passenger) => ({ ...passenger }));
+  store.selectedSeats = [];
+  store.preserveTravelersOnFlightChange = true;
+  store.returnToFlightSearch = true;
+  store.saveBookingDraft();
+  return navigateTo("/");
+}
+
 function chooseAnotherFlight() {
   store.search.passengers = passengers.value.length;
   store.passengers = passengers.value.map((passenger) => ({ ...passenger }));
@@ -361,6 +371,13 @@ onMounted(async () => {
   <div class="container page-wrap passengers-screen">
     <header class="booking-heading">
       <div>
+        <button
+          type="button"
+          class="btn btn-light back-to-flights"
+          @click="backToFlightResults"
+        >
+          ← Back to flight results
+        </button>
         <p class="eyebrow">BOOK YOUR FLIGHT · 01 / 03</p>
         <h1 class="page-title">Travelers</h1>
         <p class="passenger-intro">
@@ -672,6 +689,9 @@ onMounted(async () => {
 <style scoped>
 .passengers-screen {
   max-width: 1120px;
+}
+.back-to-flights {
+  margin-bottom: 12px;
 }
 .booking-heading {
   display: flex;

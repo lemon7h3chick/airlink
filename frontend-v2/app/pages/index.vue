@@ -144,6 +144,17 @@ onMounted(async () => {
   store.hydrate();
   if (String(store.user?.role || "").toUpperCase() === "ADMIN")
     return navigateTo("/admin");
+  const restoreFlightSearch = store.returnToFlightSearch;
+  if (restoreFlightSearch) {
+    Object.assign(form, store.search);
+    committed.value = { ...form };
+    sort.value = store.flightSort;
+    selectedTimeBands.value = store.flightTimeBands.filter(
+      (band): band is TimeBand => timeBands.some((option) => option.id === band),
+    );
+    store.returnToFlightSearch = false;
+    store.saveBookingDraft();
+  }
   try {
     const [airportRows, airlineRows] = await Promise.all([
       api.request<Airport[]>("/airports", { timeout: 4500 }),
@@ -169,6 +180,10 @@ onMounted(async () => {
     await loadFlights(committed.value);
   } catch {
     state.value = "sample";
+  }
+  if (restoreFlightSearch) {
+    await nextTick();
+    document.getElementById("flight-results")?.scrollIntoView({ block: "start" });
   }
 });
 
@@ -326,6 +341,8 @@ function saveSelection() {
   if (!keepTravelers) store.passengers = [];
   store.preserveTravelersOnFlightChange = false;
   store.selectedSeats = [];
+  store.flightSort = sort.value === "time" ? "time" : "price";
+  store.flightTimeBands = [...selectedTimeBands.value];
   store.saveBookingDraft();
 }
 
